@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInContext, createContext} from "node:vm";
+
+const dist = new URL("../docs/", import.meta.url);
+const context = createContext({});
+const html = readFileSync(new URL("index.html", dist), "utf8");
+for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
+  if (file !== "app.js") runInContext(readFileSync(new URL(file, dist), "utf8"), context, {filename:file});
+}
+const {ARMIES, ARMY_INDEX, Roster} = runInContext("({ARMIES, ARMY_INDEX, Roster})", context);
+assert.deepEqual([...ARMIES.keys()].sort(), Object.keys(ARMY_INDEX).sort());
+
+let positions = 0;
+for (const [slug, army] of ARMIES) {
+  for (const section of army.sections) {
+    const names = section.forms.map(f => f.name);
+    assert.equal(new Set(names).size, names.length, slug + "/" + section.name);
+    for (const form of section.forms) {
+      const base = Roster.create(slug);
+      Roster.add(base, section.name, form);
+      const roster = Roster.decode(base);
+      const imported = Roster.decode(JSON.parse(JSON.stringify(base)));
+      assert.equal(imported.total, roster.total);
+      assert.equal(Roster.startingCost(form, section.name, base.budget), roster.total);
+      assert.ok(Number.isInteger(roster.total) && roster.total >= 0);
+      assert.ok(Roster.format(base, roster).includes(form.name));
+      for (const option of Roster.options(form)) {
+        assert.ok(Roster.maximum(option, roster.entries[0], roster) >= 0, form.name + "/" + option.name);
+      }
+      positions++;
+    }
+  }
+}
+
+function build(slug, entries, budget = 3000) {
+  const raw = Roster.create(slug, "Проверка", budget);
+  for (const [name, choices = {}] of entries) {
+    const section = ARMIES.get(slug).sections.find(s => s.forms.some(f => f.name === name));
+    const form = section.forms.find(f => f.name === name);
+    const entry = Roster.add(raw, section.name, form);
+    for (const [label, qty] of Object.entries(choices)) {
+      const choice = entry.choices.find(c => c[0] === label);
+      assert.ok(choice, label + " / " + name);
+      choice[1] = qty;
+    }
+  }
+  const roster = Roster.decode(raw);
+  return {total:roster.total, problems:Roster.problems(roster), text:Roster.format(raw, roster)};
+}
+
+const codex = "space-marine-codex-astartes";
+for (const [qty, price] of [[0,275],[1,350],[2,400],[3,475],[4,525]]) {
+  assert.equal(build(codex,[["Tactical",{"Доп. Land Raider":qty}]]).total,price);
+}
+assert.equal(build(codex,[["Tactical",{"Доп. Land Raider":2}]]).problems.length,0);
+assert.match(build(codex,[["Tactical",{"Доп. Land Raider":2}]]).text,/1 Rhino/);
+assert.equal(build(codex,[["Thunderhawk Gunship"]],600).problems.length,0);
+assert.ok(build(codex,[["Thunderhawk Gunship"]],599).problems.length);
+assert.ok(build(codex,[["Strike Cruiser"],["Strike Cruiser"]]).problems.length);
+assert.ok(build("space-marine-space-wolves",[["Blood Claws"]]).problems.length);
+assert.equal(build("space-marine-space-wolves",[["Great Company"],["Blood Claws"]]).problems.length,0);
+assert.equal(build("space-marine-white-scars",[["Bike",{"White Scars Bike вместо Attack Bike":5,"Multi-melta Attack Bike вместо Attack Bike":3}]]).total,325);
+assert.equal(build("imperial-guard-death-korps-of-krieg",[["Infantry Company",{"2 Gorgons":1,"Gorgon Mortars для обеих Gorgons":1}]]).total,525);
+assert.equal(build("chaos-space-marine-black-legion",[["Armoured Company",{"Chaos Predator":2,"Chaos Land Raider":2}]]).total,250);
+assert.ok(build("necron",[["Infantry Phalanx",{"Necron Overlord":1}],["C’tan"]]).problems.length);
+assert.equal(build("eldar-iyanden",[["Ghost Warrior",{"4 Wraithguard вместо 4 Wraithblades":1,"+ Wraithblade":2,"Wave Serpents для всей пехоты":1}]]).total,675);
+assert.equal(build("tau",[["Fire Warrior Cadre"],["Armour Support Group",{"Базовый · Railgun":4}]]).total,450);
+const leg = "adeptus-mechanicus-titan-legion";
+assert.equal(build(leg,[["Emperor"],["Warhound Pack"]]).total,1775);
+assert.equal(build(leg,[["Emperor"],["Warhound Pack",{"Warhound II · Inferno Gun":1,"Warhound II · Plasma Blastgun":1}]]).total,1750);
+const warband = build("ork-war-horde",[["Warband",{Big:1,Warlord:1}]]);
+assert.equal(warband.total,350);
+assert.match(warband.text,/12 × Boyz/);
+console.log("Verified " + ARMIES.size + " armies, " + positions + " catalogue entries, and boundary cases.");

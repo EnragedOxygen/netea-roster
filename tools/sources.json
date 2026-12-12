@@ -1,0 +1,206 @@
+{
+  "adeptus-mechanicus-knight-world": {
+    "title": "Adeptus Mechanicus – Knight World",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/adeptus-mechanicus-knight-world.html",
+    "sha256": "8142c1f9f2cc7567673a78734e4a73f9032efbac985044f6297b9eb80c62bfe1"
+  },
+  "adeptus-mechanicus-skitarii-legion": {
+    "title": "Adeptus Mechanicus – Skitarii Legion",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/adeptus-mechanicus-skitarii-legion.html",
+    "sha256": "10ec3803c2ed4de792f561cba31b0bb8366bccbbafaa67059b0c863f414ed2fc"
+  },
+  "adeptus-mechanicus-titan-legion": {
+    "title": "Adeptus Mechanicus – Titan Legion",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/adeptus-mechanicus-titan-legion.html",
+    "sha256": "150184872cd9d9e406d92cff8fbd83db74a6d32bb781c42a8d294cd8b10719ef"
+  },
+  "chaos-cultist-slaves-to-darkness": {
+    "title": "Chaos Cultist – Slaves to Darkness",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-cultist-slaves-to-darkness.html",
+    "sha256": "8ff9a74f3eb7aa520877f11c2a666cab3530c3ddff27dab292fb50a79848ad95"
+  },
+  "chaos-cultist-stigmatus-covenant": {
+    "title": "Chaos Cultist – Stigmatus Covenant",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-cultist-stigmatus-covenant.html",
+    "sha256": "2b7302b4faf4784a6f922395357f1b8beb5f00866a90d9e70ea4a5817765b1e4"
+  },
+  "chaos-space-marine-black-legion": {
+    "title": "Chaos Space Marine – Black Legion",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-space-marine-black-legion.html",
+    "sha256": "9d0527504b46ee67621b1e43308d42fc50de9fb65d5fe1eae373d725ba53a0d5"
+  },
+  "chaos-space-marine-emperors-children": {
+    "title": "Chaos Space Marine – Emperor's Children",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-space-marine-emperors-children.html",
+    "sha256": "f7f552bac7c4c8ffeb970efa2b8c57e7fd12a44084675e677f91f7df322c8e81"
+  },
+  "chaos-space-marine-iron-warriors": {
+    "title": "Chaos Space Marine – Iron Warriors",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-space-marine-iron-warriors.html",
+    "sha256": "9c86cf2df6c65e14ad95779c8603ecbf1070ea405df68416b2002e1cdbb9b8cf"
+  },
+  "chaos-space-marine-red-corsairs": {
+    "title": "Chaos Space Marine – Red Corsairs",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/chaos-space-marine-red-corsairs.html",
+    "sha256": "0060dc9aae91e75fb61c1a1d19f2214ed061e86c86d33e848477f6d2f0b48f85"
+  },
+  "dark-eldar": {
+    "title": "Dark Eldar",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/dark-eldar.html",
+    "sha256": "33b723357ffe21fe98cfad97980e99852ed3e16ed413c3ff536ef6688df55ea5"
+  },
+  "eldar-alaitoc": {
+    "title": "Eldar – Alaitoc",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/eldar-alaitoc.html",
+    "sha256": "d27243759f2aa820677d743d35fa1047857433e54c2bb2544410fb03d73e90d4"
+  },
+  "eldar-biel-tan": {
+    "title": "Eldar – Biel-Tan",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/eldar-biel-tan.html",
+    "sha256": "385d217d86f718eb3bd103dcfca81c2ffc0b835fe0e8ebd6c9cf95bde6ca9056"
+  },
+  "eldar-iyanden": {
+    "title": "Eldar – Iyanden",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/eldar-iyanden.html",
+    "sha256": "cc268a7d378ae79224545b3a2ddda0d6fb6e4fbb34ba83df81925daf1bc9f6e1"
+  },
+  "eldar-saim-hann": {
+    "title": "Eldar – Saim-Hann",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/eldar-saim-hann.html",
+    "sha256": "c2f68decfa2a6431b3624a9add6af70c5a2fff18cd7b36ae7d14a57e6eed6fe6"
+  },
+  "imperial-guard-baran-siegemasters": {
+    "title": "Imperial Guard – Baran Siegemasters",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/imperial-guard-baran-siegemasters.html",
+    "sha256": "7c7afa704b94549311172f9a6ff67ba9966cb56b49c3be771bf1a9689017159a"
+  },
+  "imperial-guard-death-korps-of-krieg": {
+    "title": "Imperial Guard – Death Korps of Krieg",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/imperial-guard-death-korps-of-krieg.html",
+    "sha256": "b1769ea56591bff2be31da75da816a4ef577c14e839c856fd7f342d54d8bdc6e"
+  },
+  "imperial-guard-minervan-tank-legion": {
+    "title": "Imperial Guard – Minervan Tank Legion",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/imperial-guard-minervan-tank-legion.html",
+    "sha256": "650051ba53e609e426c27db53aaa39dcc146f724330362c553aa01629872ef5f"
+  },
+  "imperial-guard-steel-legion": {
+    "title": "Imperial Guard – Steel Legion",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/imperial-guard-steel-legion.html",
+    "sha256": "79bdd34786af02757e2d7ac89163e4ac3a9967d965d62df49a58fc0618d4f634"
+  },
+  "inquisition-ordo-xenos": {
+    "title": "Inquisition – Ordo Xenos",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/inquisition-ordo-xenos.html",
+    "sha256": "de1f9964afae0979b6cad6d0593e3bd0f826b9fbb8cf588d4f9dc89105a1a6bd"
+  },
+  "necron": {
+    "title": "Necron",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/necron.html",
+    "sha256": "38318974019370f4c0e1f6e3ee44a1b28ba458e4b3f1a0fe2cda420033e194ee"
+  },
+  "ork-feral-orks": {
+    "title": "Ork – Feral Orks",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/ork-feral-orks.html",
+    "sha256": "dfc197d816f53cff218ff9e4316d0dfcd2b2411ddbffa164339a12995d14c489"
+  },
+  "ork-gargant-mob": {
+    "title": "Ork – Gargant Mob",
+    "date": "2026-07-16",
+    "url": "https://tp.net-armageddon.org/army-lists/ork-gargant-mob.html",
+    "sha256": "843538ccb4065db15936e4e13887a4f452fd4c0f4305653ea656c6889f52993d"
+  },
+  "ork-speed-freeks": {
+    "title": "Ork – Speed Freeks",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/ork-speed-freeks.html",
+    "sha256": "b7b7ae26c8f1c52a096073ed811a6a86bce62920ef3e607b96ed1cf46457aa47"
+  },
+  "ork-war-horde": {
+    "title": "Ork – War Horde",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/ork-war-horde.html",
+    "sha256": "5b1bdcfa856b1f78ce64f51dd4ff66b2f5c0a3aa73adbe1116eed21c43c237b4"
+  },
+  "space-marine-codex-astartes": {
+    "title": "Space Marine – Codex Astartes",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-codex-astartes.html",
+    "sha256": "f29647a9202ce275cd44ae277208d07929e444661640db0f685f7280de0e62cf"
+  },
+  "space-marine-imperial-fists": {
+    "title": "Space Marine – Imperial Fists",
+    "date": "2026-02-05",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-imperial-fists.html",
+    "sha256": "8eb43d4b678a668148cf7d9b80b9da3740782875a56a2afd7803dc768d643449"
+  },
+  "space-marine-raven-guard": {
+    "title": "Space Marine – Raven Guard",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-raven-guard.html",
+    "sha256": "1cb264a4eb381b5c25f695f3f81dffcbc5a3afa70e2fa0fe4bff133c4ef9387e"
+  },
+  "space-marine-salamanders": {
+    "title": "Space Marine – Salamanders",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-salamanders.html",
+    "sha256": "a3041700ccd01f8d7c052bb81f8e9740c9243c8453666b4f662259719e1d60b0"
+  },
+  "space-marine-scions-of-iron": {
+    "title": "Space Marine – Scions of Iron",
+    "date": "2026-07-15",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-scions-of-iron.html",
+    "sha256": "cf0da4696d9154ba5d75f6a0fae037a140865a97fb86e1e35b66be9010380242"
+  },
+  "space-marine-space-wolves": {
+    "title": "Space Marine – Space Wolves",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-space-wolves.html",
+    "sha256": "ee8faeef54c6ac3b96f965649e2dfb217175033b2f992270c5a2d132554ac315"
+  },
+  "space-marine-white-scars": {
+    "title": "Space Marine – White Scars",
+    "date": "2026-02-09",
+    "url": "https://tp.net-armageddon.org/army-lists/space-marine-white-scars.html",
+    "sha256": "2ce80e97eb4ce2252cebed73ec7b7048972f0b943a025533ec2511d62fbae332"
+  },
+  "squat": {
+    "title": "Squat",
+    "date": "2026-02-03",
+    "url": "https://tp.net-armageddon.org/army-lists/squat.html",
+    "sha256": "f6368f46fcad19c5f22025811c01dc6ccedc9f5d2691734ecef6e0e64d6d723e"
+  },
+  "tau": {
+    "title": "Tau",
+    "date": "2026-02-04",
+    "url": "https://tp.net-armageddon.org/army-lists/tau.html",
+    "sha256": "47bf8ca7e50d7f4781dcc928f0317b1bd17a49fb61dc84171f03c3a2b83ae2cc"
+  },
+  "tyranid": {
+    "title": "Tyranid",
+    "date": "2026-07-15",
+    "url": "https://tp.net-armageddon.org/army-lists/tyranid.html",
+    "sha256": "8b53a2a2af37fbfd48d85b71b3f3e9edd6d6b7539cef73e8a3933f5f0aa1118a"
+  }
+}

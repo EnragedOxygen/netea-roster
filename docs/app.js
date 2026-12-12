@@ -1,0 +1,399 @@
+"use strict";
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = val => String(val ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const num = val => val.toLocaleString("ru-RU");
+  const point = val => num(val) + " очк.";
+  const signed = n => (n > 0 ? "+" : "") + point(n);
+  const date = str => str.split("-").reverse().join(".");
+  const prefix = "netea.workshop.v1.roster.";
+  const activeKey = "netea.workshop.v1.active";
+  const library = new Map();
+  const dialog = $("dialog");
+  const defaultSlug = "space-marine-codex-astartes";
+  let raw, roster, modal = "", editing = "", search = "", sectionFilter = "", timer;
+  const linkBtn = (action, label, cls = "secondary") => '<button class="' + cls + '" data-act="' + action + '">' + label + '</button>';
+  function notice(message) {
+    $("toast").textContent = message;
+    clearTimeout(timer);
+    timer = setTimeout(() => { $("toast").textContent = ""; }, 2400);
+  }
+  function storageWarning(message) {
+    $("storage-warning").textContent = message;
+    $("storage-warning").hidden = false;
+  }
+  function persist() {
+    raw.updated = Date.now();
+    library.set(raw.id, raw);
+    try {
+      localStorage.setItem(prefix + raw.id, JSON.stringify(raw));
+      localStorage.setItem(activeKey, raw.id);
+    } catch {
+      storageWarning("Автосохранение недоступно. Скачайте JSON ростера в меню «Экспорт».");
+    }
+  }
+  function readLibrary() {
+    let active;
+    try {
+      active = localStorage.getItem(activeKey);
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(prefix)) continue;
+        try {
+          const item = JSON.parse(localStorage.getItem(key));
+          Roster.decode(item);
+          if (item.id === key.slice(prefix.length)) library.set(item.id, item);
+        } catch { storageWarning("Не удалось прочитать один из сохранённых ростеров. Его запись сохранена в браузере."); }
+      }
+    } catch { storageWarning("Хранилище браузера недоступно. Используйте экспорт и импорт JSON."); }
+    return library.get(active) || [...library.values()].sort((a,b) => b.updated - a.updated)[0];
+  }
+  function switchTo(next) {
+    raw = next;
+    search = "";
+    sectionFilter = "";
+    $("form-search").value = "";
+    persist();
+    close();
+    renderAll();
+  }
+  function close() {
+    if (dialog.open) dialog.close();
+    modal = "";
+    editing = "";
+  }
+  function open(type, title, html) {
+    modal = type;
+    $("dialog-title").textContent = title;
+    $("dialog-body").innerHTML = html;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function faction(info) {
+    const [group, list] = info.title.split(" – ");
+    return list ? [group, list] : ["NetEA Tournament Pack", group];
+  }
+  function renderAll() {
+    const info = ARMY_INDEX[raw.army];
+    const army = ARMIES.get(raw.army);
+    const [group, name] = faction(info);
+    $("faction").textContent = group;
+    $("army-name").textContent = name;
+    $("army-source").href = info.url;
+    $("edition").textContent = "Редакция армейского листа · " + date(info.date);
+    $("section-filter").innerHTML = '<option value="">Все разделы</option>' + army.sections.map((s, i) =>
+      '<option value="' + i + '">' + esc(s.name) + '</option>').join("");
+    $("section-filter").value = sectionFilter;
+    renderCatalogue();
+    renderSheet();
+  }
+  function renderCatalogue() {
+    const army = ARMIES.get(raw.army);
+    const output = [];
+    army.sections.forEach((section, si) => {
+      if (sectionFilter !== "" && sectionFilter !== String(si)) return;
+      const rows = [];
+      section.forms.forEach((form, fi) => {
+        if (search && !(form.name + " " + form.units).toLocaleLowerCase().includes(search)) return;
+        rows.push('<div class="form-row"><div class="form-copy"><div class="form-name">' + esc(form.name) +
+          '</div><div class="units">' + esc(form.units) + '</div></div><span class="form-points" title="Стоимость при добавлении с начальной комплектацией">' +
+          num(Roster.startingCost(form, section.name, raw.budget)) + ' <small>очк.</small></span><button class="add" data-act="add" data-section="' + si +
+          '" data-form="' + fi + '" aria-label="Добавить ' + esc(form.name) + '">+</button></div>');
+      });
+      if (!rows.length) return;
+      output.push('<div class="catalog-group"><h3>' + esc(section.name) + '</h3><span>' + rows.length + '</span></div>');
+      if (section.note) output.push('<p class="group-note">' + esc(section.note) + '</p>');
+      output.push(...rows);
+    });
+    $("forms").innerHTML = output.join("") || '<div class="empty"><strong>Формации не найдены</strong><p>Измените запрос или выберите другой раздел.</p></div>';
+  }
+  function warningList(messages, expanded = false) {
+    if (!messages.length) return "";
+    return '<details class="warnings"' + (expanded ? " open" : "") + '><summary>Замечания к ростеру · ' +
+      messages.length + '</summary><ul>' + messages.map(m => '<li>' + esc(m) + '</li>').join("") + '</ul></details>';
+  }
+  function chosen(entry) {
+    return Roster.options(entry.form).flatMap((opt, i) => entry.counts[i] ? [entry.counts[i] + " × " + opt.name] : []);
+  }
+  function detailsOf(entry) {
+    return entry.form.details ? entry.form.details(entry, roster) : "";
+  }
+  function renderSheet() {
+    roster = Roster.decode(raw);
+    const remaining = raw.budget - roster.total;
+    $("score").innerHTML = '<div class="score-card"><div class="score-top"><span class="score-name">' + esc(raw.title) +
+      '</span><span class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
+      '</small></span></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
+      Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>Позиций · ' +
+      roster.entries.length + '</span><span>' + (remaining >= 0 ? 'Осталось ' : 'Сверх лимита ') + point(Math.abs(remaining)) + '</span></div></div>';
+    $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) : "";
+    if (!roster.entries.length) {
+      $("roster-list").innerHTML = '<div class="empty"><div class="empty-mark" aria-hidden="true"></div><strong>Ростер пока пуст</strong><p>Выберите формацию в каталоге и нажмите «+».</p></div>';
+    } else {
+      $("roster-list").innerHTML = roster.entries.map((entry, i) => {
+        const summary = [...chosen(entry), detailsOf(entry)].filter(Boolean).join(" · ") || entry.form.units;
+        return '<div class="roster-row"><span class="row-id">' + String(i+1).padStart(2,"0") +
+          '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '"><span class="form-name">' +
+          esc(entry.name) + '</span><div class="units">' + esc(summary) + '</div></button><span class="form-points">' +
+          num(entry.total) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
+          '" aria-label="Настроить ' + esc(entry.name) + '">⋯</button></div>';
+      }).join("");
+    }
+  }
+  function saveChange() { renderSheet(); persist(); }
+  function armies(newRoster = false) {
+    open(newRoster ? "new" : "armies", newRoster ? "Армия нового ростера" : "Выбор армии",
+      '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="Найти армию" placeholder="Найти армию…"></label>' +
+      '<div id="army-options"></div>');
+    filterArmies("");
+    $("army-search").focus();
+  }
+  function filterArmies(value) {
+    let last = "";
+    const html = [];
+    for (const [slug, info] of Object.entries(ARMY_INDEX)) {
+      if (!info.title.toLowerCase().includes(value.trim().toLowerCase())) continue;
+      const [group, name] = faction(info);
+      if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
+      last = group;
+      html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
+        esc(slug) + '"><span>' + esc(name) + '</span><span class="subtle">' + date(info.date) + '</span></button>');
+    }
+    $("army-options").innerHTML = html.join("") || '<p class="subtle">Армия не найдена.</p>';
+  }
+  function showLibrary() {
+    const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
+      const result = Roster.decode(item);
+      return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
+        '"><strong>' + esc(item.title) + '</strong><div class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        num(result.total) + ' / ' + point(item.budget) + '</div></button><button class="text-btn danger" data-act="remove-roster" data-id="' +
+        esc(item.id) + '">Удалить</button></div>';
+    });
+    open("library", "Мои ростеры", '<p class="dialog-intro subtle">Ростеры сохраняются в этом браузере. Для передачи игроку скачайте файл JSON.</p>' +
+      rows.join("") + '<div class="dialog-actions">' + linkBtn("new","Новый ростер","primary") + linkBtn("import","Импорт JSON") + '</div>');
+  }
+  function settings() {
+    open("settings","Настройки ростера", '<form id="settings-form"><label class="field">Название ростера<input id="roster-title" maxlength="200" required value="' +
+      esc(raw.title) + '"></label><label class="field">Лимит очков<input type="number" min="1" step="1" id="budget" required value="' +
+      raw.budget + '"></label><button class="primary">Сохранить</button></form>');
+  }
+  function editor(id, keep = false) {
+    const e = roster.entries.find(entry => entry.id === id);
+    if (!e) { close(); return; }
+    const oldScroll = dialog.scrollTop;
+    const focused = document.activeElement?.dataset;
+    const opts = Roster.options(e.form);
+    const rules = [e.form.note, detailsOf(e)].filter(Boolean);
+    const rows = opts.map((opt, i) => {
+      const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
+      const curCost = Roster.optionCost(opt, qty, e, roster);
+      const label = opt.price ? (qty ? signed(curCost) + " за " + qty : signed(Roster.optionCost(opt, step, e, roster)) + " за " + step) :
+        opt.cost ? signed(opt.cost) + (max > 1 ? " / шт." : "") : "Без доплаты";
+      const facts = [label, opt.group || "", opt.note || ""].filter(Boolean).map(esc).join(" · ");
+      return '<div class="edit-row"><div><div class="form-name">' + esc(opt.name) + '</div><div class="subtle">' + facts +
+        '</div></div><div class="qty"><button data-act="minus" data-opt="' + i + '" aria-label="Убрать ' + esc(opt.name) + '"' +
+        (qty <= min ? ' disabled' : '') + '>−</button><input class="amount-input" type="number" step="' + step + '" min="' + min +
+        '" data-opt="' + i + '" data-act="amount" aria-label="Количество ' + esc(opt.name) + '" value="' + qty +
+        '"><button data-act="plus" data-opt="' + i + '" aria-label="Добавить ' + esc(opt.name) + '"' +
+        (qty + step > max ? ' disabled' : '') + '>+</button></div></div>';
+    }).join("");
+    const body = '<p class="dialog-intro">' + esc(e.form.units) + '</p><p class="subtle">Базовая стоимость · ' + point(e.form.cost) + '</p>' +
+      rules.map(rule => '<p class="subtle">' + esc(rule) + '</p>').join("") + warningList(e.messages, true) +
+      (opts.length ? '<h3 class="group-head">Состав и улучшения</h3>' + rows : '') +
+      '<div class="details-foot"><strong>Стоимость · ' + point(e.total) + '</strong>' + linkBtn("close","Готово","primary") +
+      '</div><div class="dialog-actions">' + linkBtn("duplicate","Дублировать формацию") + linkBtn("remove","Убрать из ростера","text-btn danger") + '</div>';
+    editing = id;
+    open("editor", e.name, body);
+    if (keep) {
+      dialog.scrollTop = oldScroll;
+      if (focused?.opt !== undefined && ["minus","plus","amount"].includes(focused.act)) {
+        dialog.querySelector('[data-act="' + focused.act + '"][data-opt="' + Number(focused.opt) + '"]')?.focus({preventScroll:true});
+      }
+    }
+  }
+  function setQty(index, val) {
+    const e = roster.entries.find(entry => entry.id === editing);
+    const opts = Roster.options(e.form), opt = opts[index];
+    const min = opt.min || 0, max = Math.max(min, Roster.maximum(opt, e, roster)), step = opt.step || 1;
+    if (!Number.isSafeInteger(val) || val < min || (val - min) % step !== 0 || (val > max && val >= e.counts[index])) {
+      editor(editing, true); return;
+    }
+    const counts = e.counts.slice();
+    counts[index] = val;
+    if (val === 1 && opt.group && (opt.groupMax ?? 1) === 1) {
+      opts.forEach((other, j) => { if (j !== index && other.group === opt.group) counts[j] = 0; });
+    }
+    raw.entries.find(item => item.id === editing).choices = opts.map((o,i) => [o.name, counts[i], i]);
+    saveChange(); editor(editing, true);
+  }
+  function exportPanel() {
+    const shareable = /^https?:$/.test(location.protocol) && !["127.0.0.1","localhost","[::1]"].includes(location.hostname);
+    open("export", "Экспорт ростера", '<textarea readonly class="export-copy" id="export-text" aria-label="Текст ростера"></textarea>' +
+      '<div class="dialog-actions">' + linkBtn("json", "Скачать JSON", "primary") + linkBtn("txt","Скачать текст") +
+      linkBtn("copy","Копировать текст") + (shareable ? linkBtn("share","Ссылка на ростер") : "") + '</div>');
+    $("export-text").value = Roster.format(raw, roster);
+  }
+  function shareUrl() {
+    // Keep form and option names so catalogue reordering does not alter a shared list.
+    const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget,
+      entries:roster.entries.map(entry => ({section:entry.section, name:entry.name,
+        choices:Roster.options(entry.form).flatMap((opt, i) =>
+          entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const encoded = Array.from(bytes, b => String.fromCharCode(b)).join("");
+    const url = new URL(location.href);
+    url.hash = "roster=" + btoa(encoded).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+    return url.href;
+  }
+  function readShared() {
+    if (!location.hash.startsWith("#roster=")) return;
+    try {
+      const hash = location.hash.slice(8);
+      if (hash.length > 2000000) throw new Error("Слишком длинная ссылка.");
+      const bytes = Uint8Array.from(atob(hash.replaceAll("-","+").replaceAll("_","/")), c => c.charCodeAt(0));
+      const item = JSON.parse(new TextDecoder().decode(bytes));
+      item.id = Roster.uuid();
+      for (const entry of item.entries) entry.id = Roster.uuid();
+      Roster.decode(item);
+      switchTo(item);
+      notice("Ростер из ссылки сохранён в этом браузере");
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch { storageWarning("Не удалось прочитать ссылку на ростер. Попробуйте импортировать файл JSON."); }
+  }
+  function download(ext) {
+    const json = ext === "json";
+    const text = json ? JSON.stringify(raw, null, 2) : Roster.format(raw, roster);
+    const url = URL.createObjectURL(new Blob([text], {type:json ? "application/json" : "text/plain;charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = (raw.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_") || "NetEA") + "." + ext;
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function printRoster() { $("printout").textContent = Roster.format(raw, roster); }
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-act]");
+    if (!button) return;
+    const {act, id, opt} = button.dataset;
+    if (act === "close" || act === "builder") close();
+    if (act === "armies" || act === "new") armies(act === "new");
+    if (act === "library") showLibrary();
+    if (act === "load") switchTo(library.get(id));
+    if (act === "choose") {
+      const slug = button.dataset.army;
+      if (modal === "new") switchTo(Roster.create(slug));
+      else if (slug === raw.army) close();
+      else switchTo([...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0] || Roster.create(slug));
+    }
+    if (act === "add") {
+      const section = ARMIES.get(raw.army).sections[Number(button.dataset.section)], form = section.forms[Number(button.dataset.form)];
+      const item = Roster.add(raw, section.name, form);
+      saveChange();
+      if (Roster.options(form).length) editor(item.id);
+      else notice("Добавлено · " + form.name);
+    }
+    if (act === "edit") editor(id);
+    if (act === "settings") settings();
+    if (act === "plus" || act === "minus") {
+      const e = roster.entries.find(item => item.id === editing), index = Number(opt);
+      const step = Roster.options(e.form)[index].step || 1;
+      setQty(index, e.counts[index] + (act === "plus" ? step : -step));
+    }
+    if (act === "duplicate") {
+      const item = structuredClone(raw.entries.find(item => item.id === editing));
+      item.id = Roster.uuid(); raw.entries.push(item);
+      saveChange(); close(); notice("Формация продублирована");
+    }
+    if (act === "remove") {
+      raw.entries = raw.entries.filter(item => item.id !== editing);
+      saveChange(); close();
+    }
+    if (act === "remove-roster") {
+      open("confirm","Удалить ростер?", '<p>' + esc(library.get(id).title) + ' будет удалён из этого браузера.</p><div class="dialog-actions">' +
+        linkBtn("library","Отмена") + '<button class="secondary danger" data-act="confirmed" data-id="' + esc(id) + '">Удалить ростер</button></div>');
+    }
+    if (act === "confirmed") {
+      try { localStorage.removeItem(prefix + id); }
+      catch { storageWarning("Не удалось удалить сохранение из хранилища браузера."); }
+      library.delete(id);
+      if (raw.id === id) switchTo(library.values().next().value || Roster.create(defaultSlug));
+      showLibrary();
+    }
+    if (act === "export") exportPanel();
+    if (act === "json" || act === "txt") download(act);
+    if (act === "share") {
+      open("share","Ссылка на ростер",'<p class="subtle">Игрок с доступом к сайту откроет копию текущего состава.</p><textarea id="share-url" class="export-copy" aria-label="Ссылка на ростер" readonly></textarea>' +
+        '<div class="dialog-actions">' + linkBtn("copy-link","Копировать ссылку","primary") + '</div>');
+      $("share-url").value = shareUrl();
+      $("share-url").select();
+    }
+    if (act === "copy-link") {
+      try { await navigator.clipboard.writeText($("share-url").value); notice("Ссылка скопирована"); }
+      catch { $("share-url").focus(); $("share-url").select(); document.execCommand("copy"); }
+    }
+    if (act === "copy") {
+      try { await navigator.clipboard.writeText(Roster.format(raw, roster)); notice("Ростер скопирован"); }
+      catch { $("export-text").focus(); $("export-text").select(); document.execCommand("copy"); }
+    }
+    if (act === "import") { $("import-file").value = ""; $("import-file").click(); }
+    if (act === "print") { printRoster(); window.print(); }
+  });
+  document.addEventListener("input", e => {
+    if (e.target.id === "army-search") filterArmies(e.target.value);
+    if (e.target.id === "form-search") { search = e.target.value.trim().toLowerCase(); renderCatalogue(); }
+  });
+  document.addEventListener("change", async e => {
+    if (e.target.id === "section-filter") { sectionFilter = e.target.value; renderCatalogue(); }
+    if (e.target.dataset.act === "amount") setQty(Number(e.target.dataset.opt), e.target.valueAsNumber);
+    if (e.target.id === "import-file" && e.target.files[0]) {
+      try {
+        const file = e.target.files[0];
+        if (file.size > 8 * 1024 * 1024) throw new Error("Файл превышает 8 МБ.");
+        const item = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+        Roster.decode(item);
+        item.id = Roster.uuid(); switchTo(item); notice("Ростер импортирован");
+      } catch (error) {
+        open("error","Импорт не удался", '<p>' + esc(error.message) + '</p>' + linkBtn("library","К ростерам"));
+      }
+    }
+  });
+  document.addEventListener("submit", e => {
+    if (e.target.id !== "settings-form") return;
+    e.preventDefault();
+    const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
+    if (!title || !Number.isSafeInteger(budget) || budget <= 0) return;
+    raw.title = title; raw.budget = budget;
+    if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
+    saveChange(); close();
+  });
+  dialog.addEventListener("click", e => { if (e.target === dialog) {
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+  }});
+  dialog.addEventListener("cancel", () => { modal = ""; editing = ""; });
+  window.addEventListener("beforeprint", printRoster);
+  window.addEventListener("storage", e => {
+    if (!e.key?.startsWith(prefix)) return;
+    const id = e.key.slice(prefix.length);
+    if (!e.newValue) {
+      library.delete(id);
+      if (id === raw.id) switchTo(library.values().next().value || Roster.create(defaultSlug));
+    } else {
+      try {
+        const newer = JSON.parse(e.newValue);
+        Roster.decode(newer); library.set(id, newer);
+        if (id === raw.id) { raw = newer; renderAll(); if (modal === "editor") editor(editing,true); }
+      } catch { return; }
+    }
+    if (modal === "library") showLibrary();
+  });
+  const missing = Object.keys(ARMY_INDEX).filter(slug => !ARMIES.has(slug));
+  if (missing.length) {
+    storageWarning("Каталог загрузился не полностью. Распакуйте все файлы конструктора в одну папку.");
+    return;
+  }
+  raw = readLibrary() || Roster.create(defaultSlug);
+  renderAll(); persist();
+  readShared();
+  window.addEventListener("hashchange", readShared);
+})();

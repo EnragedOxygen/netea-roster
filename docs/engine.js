@@ -1,0 +1,123 @@
+"use strict";
+
+const ARMIES = new Map();
+function registerArmy(slug, army) {
+  if (ARMIES.has(slug)) throw new Error("Повтор списка " + slug);
+  ARMIES.set(slug, army);
+}
+
+const Roster = (() => {
+  const uuid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const options = form => form.options || [];
+  const initial = opt => opt.initial ?? opt.min ?? 0;
+  const optionCost = (opt, qty, entry, roster) => opt.price ? opt.price(qty, entry, roster) : qty * (opt.cost || 0);
+  const maximum = (opt, entry, roster) => opt.limit ? opt.limit(entry, roster) : opt.max ?? 1;
+  const number = value => Number.isSafeInteger(value) && value >= 0;
+  function formFor(slug, section, name) {
+    return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
+  }
+  function create(army, title = "Новый ростер", budget = 3000) {
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
+  }
+  function add(raw, section, form) {
+    const choices = options(form).map((opt, i) => [opt.name, initial(opt), i]);
+    const entry = {id: uuid(), section, name: form.name, choices};
+    raw.entries.push(entry);
+    return entry;
+  }
+  function entryCost(entry, roster) {
+    const form = entry.form;
+    return form.costFn ? form.costFn(entry, roster) : options(form).reduce(
+      (sum, opt, i) => sum + optionCost(opt, entry.counts[i], entry, roster), form.cost);
+  }
+  function startingCost(form, section, budget) {
+    const entry = {section, name: form.name, form, counts: options(form).map(initial)};
+    return entryCost(entry, {budget, entries:[entry]});
+  }
+  function decode(raw) {
+    if (!raw || raw.version !== 1 || !ARMIES.has(raw.army)) throw new Error("Неизвестный формат или армейский список.");
+    if (typeof raw.title !== "string" || raw.title.length > 200 || !number(raw.budget) || raw.budget < 1 ||
+        !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error("Проверьте название, лимит очков и состав ростера.");
+    const ids = new Set();
+    const roster = {army: raw.army, budget: raw.budget, entries: [], messages: [], total: 0};
+    for (const item of raw.entries) {
+      const form = formFor(raw.army, item.section, item.name);
+      if (!form) throw new Error("В каталоге отсутствует формация «" + String(item.name) + "».");
+      if (typeof item.id !== "string" || ids.has(item.id) || !Array.isArray(item.choices)) throw new Error("Некорректная запись формации.");
+      ids.add(item.id);
+      const opts = options(form);
+      const counts = opts.map(initial);
+      const seen = new Set();
+      for (const choice of item.choices) {
+        if (!Array.isArray(choice) || !number(choice[1])) throw new Error("Некорректное количество улучшений.");
+        const [name, qty, savedIndex] = choice;
+        const index = opts[savedIndex]?.name === name ? savedIndex : opts.findIndex(opt => opt.name === name);
+        if (index < 0 || seen.has(index)) throw new Error("Неизвестная или повторная опция «" + String(name) + "».");
+        seen.add(index);
+        counts[index] = qty;
+      }
+      roster.entries.push({id: item.id, name: form.name, section: item.section, form, counts, messages: []});
+    }
+    for (const entry of roster.entries) {
+      entry.total = entryCost(entry, roster);
+      if (!Number.isSafeInteger(entry.total)) throw new Error("Не удалось рассчитать стоимость " + form.name);
+      roster.total += entry.total;
+    }
+    for (const entry of roster.entries) {
+      const {form, counts} = entry;
+      const groups = new Map();
+      for (const [i, opt] of options(form).entries()) {
+        const max = maximum(opt, entry, roster);
+        const min = opt.min ?? 0;
+        if (counts[i] < min || counts[i] > max || (counts[i] - min) % (opt.step || 1) !== 0)
+          entry.messages.push(opt.name + " — допустимое количество " + min + "–" + max + (opt.step > 1 ? ", шаг " + opt.step : "") + ".");
+        if (!opt.group) continue;
+        if (!groups.has(opt.group)) groups.set(opt.group, {count: 0, min: 0, max: 1});
+        const g = groups.get(opt.group);
+        g.count += counts[i];
+        if (opt.groupMax !== undefined) g.max = opt.groupMax;
+        if (opt.groupMin !== undefined) g.min = opt.groupMin;
+      }
+      for (const [name, g] of groups) {
+        if (g.count < g.min || g.count > g.max) entry.messages.push(name + " — выбрано " + g.count + ", требуется " +
+          (g.min === g.max ? g.min : g.min + "–" + g.max) + ".");
+      }
+      if (form.validate) entry.messages.push(...form.validate(entry, roster));
+    }
+    const army = ARMIES.get(raw.army);
+    for (const section of army.sections) {
+      for (const form of section.forms) {
+        if (form.max === undefined) continue;
+        const count = roster.entries.filter(e => e.form === form).length;
+        if (count > form.max) roster.messages.push(form.name + " — максимум " + form.max + " на армию, выбрано " + count + ".");
+      }
+    }
+    if (army.validate) roster.messages.push(...army.validate(roster, army));
+    if (roster.total > roster.budget) roster.messages.push("Ростер превышает лимит на " + (roster.total - roster.budget) + " очк.");
+    if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице.");
+    return roster;
+  }
+  function problems(roster) {
+    return [...new Set([...roster.messages, ...roster.entries.flatMap((e, i) => e.messages.map(m => (i + 1) + ". " + e.name + " — " + m))])];
+  }
+  function format(raw, roster) {
+    const info = ARMY_INDEX[raw.army];
+    const lines = [raw.title, info.title, roster.total + " / " + raw.budget + " очк.", ""];
+    for (const [i, entry] of roster.entries.entries()) {
+      lines.push((i + 1) + ". " + entry.name + " — " + entry.total + " очк.", "   " + entry.form.units);
+      if (entry.form.details) {
+        const detail = entry.form.details(entry, roster);
+        if (detail) lines.push("   " + detail);
+      }
+      for (const [j, opt] of options(entry.form).entries()) {
+        if (entry.counts[j]) lines.push("   " + entry.counts[j] + " × " + opt.name);
+      }
+      lines.push("");
+    }
+    const warnings = problems(roster);
+    if (warnings.length) lines.push("Замечания к ростеру", ...warnings, "");
+    lines.push("NetEA Tournament Pack · " + info.date, info.url);
+    return lines.join("\n");
+  }
+  return {create, add, decode, problems, format, formFor, options, optionCost, startingCost, maximum, uuid};
+})();
