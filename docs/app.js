@@ -335,6 +335,12 @@
     if (act === "close" || act === "builder") close();
     if (act === "armies" || act === "new") armies(act === "new");
     if (act === "library") showLibrary();
+    if (act === "toggle-roster") {
+      const content = $("roster-content");
+      content.hidden = !content.hidden;
+      button.setAttribute("aria-expanded", String(!content.hidden));
+      button.textContent = content.hidden ? "Развернуть" : "Свернуть";
+    }
     if (act === "save") saveRoster();
     if (act === "load") switchTo(library.get(id));
     if (act === "choose") {

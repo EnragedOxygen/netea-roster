@@ -73,7 +73,7 @@ h3{font-size:1rem;margin:0}
 .sheet-top,.dialog-head,.details-foot{justify-content:space-between;gap:10px}
 .sheet-top{flex-wrap:wrap}
 .sheet-top .section-heading{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
-.sheet-controls{display:flex;align-items:center;gap:12px;margin-inline-start:auto}
+.sheet-controls{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 12px;margin-inline-start:auto}
 .text-btn{color:var(--action);font-size:.88rem;font-weight:600;padding:5px 0}
 .text-btn:hover,.top-source:hover,.banner-actions a:hover{text-decoration:underline}
 .score-card{background:#eaf0e9;border:1px solid #d5dfd4;border-radius:5px;margin:0 22px 15px;padding:14px 16px}
