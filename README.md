@@ -26,4 +26,4 @@
 
 При изменении правил обновите соответствующие записи в `docs/imperium-data.js`, `docs/chaos-data.js` или `docs/xenos-data.js`. Имена и разделы используются при повторном открытии сохранённых ростеров. После сверки выполните `python tools/audit_sources.py --record` для записи редакций и `node tools/verify.mjs` для проверки расчётов, стартовых конфигураций и восстановления из JSON.
 
-Механика выбора формаций ориентирована на Armyforge. Интерфейс и приложение написаны заново для личной игры. Иллюстрация игрового стола создана для этого проекта. Лицензия шрифта лежит в `docs/assets/OFL.txt`. [Armyforge / Snapfire](https://adam77.github.io/snapfire/war/indexNETEA.html)
+Механика выбора формаций ориентирована на Armyforge. Интерфейс и приложение написаны заново для личной игры. Каждая из 13 фракций использует общую обложку для своих армейских листов. Для Adeptus Astartes сохранена исходная иллюстрация. [Промпты остальных обложек](tools/faction-banner-prompts.md). Лицензия шрифта лежит в `docs/assets/OFL.txt`. [Armyforge / Snapfire](https://adam77.github.io/snapfire/war/indexNETEA.html)

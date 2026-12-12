@@ -112,13 +112,18 @@
     dialog.scrollTop = 0;
   }
   function faction(info) {
-    const [group, list] = info.title.split(" – ");
-    return list ? [group, list] : ["NetEA Tournament Pack", group];
+    const [family, list] = info.title.split(" – ");
+    return {family, group: list ? family : "NetEA Tournament Pack", name: list || family};
   }
   function renderAll() {
     const info = ARMY_INDEX[raw.army];
     const army = ARMIES.get(raw.army);
-    const [group, name] = faction(info);
+    const {family, group, name} = faction(info);
+    const originalArt = family === "Space Marine";
+    const art = originalArt ? "battlefield.webp" : "factions/" + family.toLowerCase().replaceAll(" ", "-") + ".webp";
+    const banner = document.querySelector(".banner");
+    banner.style.setProperty("--banner-image", 'url("assets/' + art + '")');
+    banner.classList.toggle("faction-art", !originalArt);
     $("faction").textContent = group;
     $("army-name").textContent = name;
     $("army-source").href = info.url;
@@ -205,7 +210,7 @@
     const html = [];
     for (const [slug, info] of Object.entries(ARMY_INDEX)) {
       if (!info.title.toLowerCase().includes(value.trim().toLowerCase())) continue;
-      const [group, name] = faction(info);
+      const {group, name} = faction(info);
       if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
