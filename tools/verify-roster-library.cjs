@@ -34,6 +34,44 @@ async function remove(page, id) {
   await page.locator('[data-act="confirmed"]').click();
 }
 
+async function checkGroupedFormations(page) {
+  const section = "Ork Formations";
+  const brigade = {section, name:"Blitz Brigade", choices:[["Big",1],["Базовый Deth Kopta → Flakwagon",3],
+    ["Базовый Deth Kopta → Gunwagon",5],["Oddboy · Supa-Zzap-Gun",2]]};
+  const imported = {...starter, army:"ork-war-horde", entries:[
+    {...brigade, id:"first"}, {section, name:"Warband", id:"middle", choices:[]},
+    {...brigade, id:"last", choices:[...brigade.choices].reverse().concat([["Warbuggy",0]])}
+  ]};
+  await page.locator("#import-file").setInputFiles({name:"copies.json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(imported))});
+  const rows = page.locator(".roster-row");
+  const group = rows.filter({hasText:"Blitz Brigade ×2"});
+  const summary = "3 × Flakwagon, 5 × Gunwagon, 2 × Oddboy · Supa-Zzap-Gun";
+  await group.waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await group.locator(".units").innerText(), summary);
+  assert.equal(await group.locator(".form-points").innerText(), "700");
+  await page.locator('[data-act="export"]').click();
+  assert.ok((await page.locator("#export-text").inputValue()).includes("Blitz Brigade ×2 — 700 очк.\n   " + summary));
+  await page.locator('dialog [data-act="close"]').first().click();
+  await group.locator('.icon[data-act="edit"]').click();
+  await page.getByRole("button",{name:"Убрать Oddboy · Supa-Zzap-Gun",exact:true}).click();
+  assert.equal(await rows.count(), 3);
+  await page.getByRole("button",{name:"Добавить Oddboy · Supa-Zzap-Gun",exact:true}).click();
+  await page.getByRole("button",{name:"Готово",exact:true}).click();
+  await group.locator('[data-act="remove"]').click();
+  const single = rows.filter({hasText:"Blitz Brigade"});
+  assert.equal(await single.locator(".form-name").innerText(), "Blitz Brigade");
+  assert.equal(await single.locator(".form-points").innerText(), "350");
+  await page.locator("#save-roster").click();
+  await page.reload();
+  await single.waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await single.locator(".units").innerText(), summary);
+  await single.locator('[data-act="remove"]').click();
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.locator(".form-name").innerText(), "Warband");
+}
+
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
   try {
@@ -85,6 +123,7 @@ async function remove(page, id) {
     assert.equal(await first.locator(".library-open strong").innerText(), renamed);
     await first.locator(".library-open").click();
     await first.getByRole("heading", {name: renamed, exact: true}).waitFor();
-    console.log("Passed: legacy migration, deletion in four tabs, stale writes, reload, explicit blank save.");
+    await checkGroupedFormations(first);
+    console.log("Passed: roster library, grouped copies, edit, merge, delete one, export and reload.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

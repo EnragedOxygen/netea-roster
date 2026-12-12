@@ -50,7 +50,10 @@ for (const [slug, army] of ARMIES) {
         const choices = base.entries[0].choices;
         const original = choices[i][1];
         choices[i][1] = original ? 0 : (option.step || 1);
-        RosterReference.collect(Roster.decode(base));
+        const changed = Roster.decode(base);
+        RosterReference.collect(changed);
+        const summary = Roster.composition(changed.entries[0], changed);
+        assert.ok(summary && !/→| вместо |Не удалось загрузить/.test(summary), slug + "/" + form.name + ": " + summary);
         choices[i][1] = original;
       }
       positions++;
@@ -97,6 +100,14 @@ assert.equal(build(leg,[["Emperor"],["Warhound Pack",{"Warhound II · Inferno Gu
 const warband = build("ork-war-horde",[["Warband",{Big:1,Warlord:1}]]);
 assert.equal(warband.total,350);
 assert.match(warband.text,/12 × Boyz/);
+const blitz = {"Базовый Deth Kopta → Flakwagon":3, "Базовый Deth Kopta → Gunwagon":5, Big:1};
+const zzap = {...blitz, "Oddboy · Supa-Zzap-Gun":2};
+const brigades = build("ork-war-horde", [["Blitz Brigade",zzap], ["Blitz Brigade",{...blitz,"Oddboy · Soopagun":2}], ["Blitz Brigade",zzap]]);
+assert.match(brigades.text,/1\. Blitz Brigade ×2 — 700 очк\.\n   3 × Flakwagon, 5 × Gunwagon, 2 × Oddboy · Supa-Zzap-Gun/);
+assert.match(brigades.text,/2\. Blitz Brigade — 350 очк\.\n   3 × Flakwagon, 5 × Gunwagon, 2 × Oddboy · Soopagun/);
+assert.match(build("ork-war-horde",[["Kill Kroozer",{"Kill Kroozer → Battlekroozer":1}]]).text,/\n   1 × Battlekroozer\n/);
+assert.match(build("eldar-biel-tan",[["Swords of Vaul",{"Firestorm вместо Falcon":2}]]).text,/3 × Falcon, 2 × Firestorm/);
+assert.match(build("imperial-guard-minervan-tank-legion",[["Tank Company",{"Leman Russ вместо Thunderer":5}]]).text,/1 × Thunderer, 5 × Leman Russ/);
 const minerva = build("imperial-guard-minervan-tank-legion", [["Artillery Company", {Hydra:1}],["Reaver"],["Artillery Company"]]).memo;
 assert.equal(minerva.initiative.get("2+").get("Artillery Company"), 2);
 assert.equal(minerva.initiative.get("1+").get("Reaver"), 1);

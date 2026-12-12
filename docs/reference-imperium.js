@@ -120,7 +120,7 @@
     return {[profile]: 1};
   }
 
-  function composition(slug, entry) {
+  function composition(slug, entry, forSheet = false) {
     const coreSelected = entry.form.options.some(o => o.group === "Основной состав");
     const base = perArmy[slug][entry.name] ?? (coreSelected ? {} : fixed[entry.name]);
     if (base === undefined) throw new Error("Не задан состав формации " + entry.name);
@@ -138,7 +138,10 @@
     if (ambiguousChassis) {
       const chassis = ["Predator Destructor", "Vindicator"].filter(n => models.get(n) > 0);
       if (chassis.length === 1) models.set(chassis[0], models.get(chassis[0]) - ambiguousChassis);
-      else for (const n of chassis) {
+      else if (forSheet && chassis.length === 2) {
+        for (const name of chassis) models.set(name, models.get(name) - ambiguousChassis);
+        models.set("Predator Destructor / Vindicator", ambiguousChassis);
+      } else for (const n of chassis) {
         if (models.get(n) <= ambiguousChassis) {
           models.delete(n);
           optional.add(n);
@@ -147,6 +150,28 @@
     }
     for (const [n, qty] of models) if (qty < 1) models.delete(n);
     return {models, optional};
+  }
+
+  function describe(slug, entry) {
+    const parts = Object.fromEntries(composition(slug, entry, true).models);
+    const add = (name, n) => { parts[name] = (parts[name] || 0) + n; };
+    if (slug === "imperial-guard-baran-siegemasters" && entry.name === "Artillery Company") add("Gun Emplacement", 9);
+    if (entry.name === "Heavy Support Battery") add("Gun Emplacement", 3);
+    if (entry.name === "Tarantulas") add("Gun Emplacement", 4);
+    if (entry.name === "Fortified Positions" && slug === "space-marine-imperial-fists") add("Bunker", 2);
+    if (entry.name === "Trenchworks") return entry.form.units;
+    for (const [i, opt] of entry.form.options.entries()) {
+      const n = entry.counts[i];
+      if (!n) continue;
+      if (opt.name.startsWith("Supreme Commander · ")) add("Supreme Commander", n);
+      else if (opt.name === "3 Trojans вместо Gun Emplacements") add("Gun Emplacement", -3 * n);
+      else if (opt.name === "Tarantula Platform + Gun Emplacement") add("Gun Emplacement", n);
+      else if (opt.name === "3 Gun Emplacements") add("Gun Emplacement", 3 * n);
+      else if (opt.name === "Gorgon · без Scout") { add("Gorgon", -n); add(opt.name, n); }
+      else if (Object.hasOwn(effects, opt.name) && !Object.keys(effects[opt.name]).length) add(opt.name, n);
+    }
+    const transport = entry.form.units.includes("plus transport") ? entry.form.details(entry) : "";
+    return [Roster.counted(parts), transport].filter(Boolean).join(" · ") || "Состав не выбран";
   }
 
 
@@ -243,6 +268,6 @@
         optional: [...optional].filter(name => !models.has(name)),
         initiative: initiative(slug, entry)
       };
-    });
+    }, entry => describe(slug, entry));
   }
 })();

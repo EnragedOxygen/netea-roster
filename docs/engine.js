@@ -95,23 +95,35 @@ const Roster = (() => {
     if (army.validate) roster.messages.push(...army.validate(roster, army));
     if (roster.total > roster.budget) roster.messages.push("Ростер превышает лимит на " + (roster.total - roster.budget) + " очк.");
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице.");
+    const groups = new Map();
+    for (const entry of roster.entries) {
+      const key = JSON.stringify([entry.section, entry.name, entry.counts]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(entry);
+    }
+    roster.groups = [...groups.values()];
     return roster;
   }
+  function groupName(copies) {
+    return copies[0].name + (copies.length > 1 ? " ×" + copies.length : "");
+  }
+  function composition(entry, roster) {
+    const describe = entry.form.composition || ARMIES.get(roster.army).composition;
+    return describe ? describe(entry, roster) : "Не удалось загрузить состав формации.";
+  }
+  function counted(parts) {
+    return Object.entries(parts).filter(([, n]) => n > 0).map(([name, n]) => n + " × " + name).join(", ");
+  }
   function problems(roster) {
-    return [...new Set([...roster.messages, ...roster.entries.flatMap((e, i) => e.messages.map(m => (i + 1) + ". " + e.name + " — " + m))])];
+    return [...new Set([...roster.messages, ...roster.groups.flatMap((copies, i) =>
+      copies.flatMap(e => e.messages.map(m => (i + 1) + ". " + groupName(copies) + " — " + m)))])];
   }
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];
     const lines = [raw.title, info.title, roster.total + " / " + raw.budget + " очк.", ""];
-    for (const [i, entry] of roster.entries.entries()) {
-      lines.push((i + 1) + ". " + entry.name + " — " + entry.total + " очк.", "   " + entry.form.units);
-      if (entry.form.details) {
-        const detail = entry.form.details(entry, roster);
-        if (detail) lines.push("   " + detail);
-      }
-      for (const [j, opt] of options(entry.form).entries()) {
-        if (entry.counts[j]) lines.push("   " + entry.counts[j] + " × " + opt.name);
-      }
+    for (const [i, copies] of roster.groups.entries()) {
+      const entry = copies[0];
+      lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + " очк.", "   " + composition(entry, roster));
       lines.push("");
     }
     const warnings = problems(roster);
@@ -119,5 +131,5 @@ const Roster = (() => {
     lines.push("NetEA Tournament Pack · " + info.date, info.url);
     return lines.join("\n");
   }
-  return {create, add, decode, problems, format, formFor, options, optionCost, startingCost, maximum, uuid};
+  return {create, add, decode, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
 })();

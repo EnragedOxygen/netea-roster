@@ -19,7 +19,7 @@
     add(bag, to, n * multiplier);
   }
   function cards(bag, initiative) {
-    return {units: Object.keys(bag).filter(name => bag[name] > 0), optional: [], initiative};
+    return {units: Object.keys(bag).filter(name => bag[name] > 0), optional: [], initiative, parts: bag};
   }
   function base(counts, scale = 1) {
     return Object.fromEntries(Object.entries(counts).map(([name, n]) => [name, scale * n]));
@@ -42,7 +42,9 @@
     replace(bag, "Knight Paladin", "Knight Errant", qty(choices, "Paladin → Errant"));
     replace(bag, "Knight Castellan", "Knight Crusader", qty(choices, "Базовый Castellan → Crusader"));
     add(bag, "Gun Transporter", -3 * qty(choices, "3 Gun Transporters → 3 Gun Emplacements"));
-    return cards(bag, "2+");
+    const result = cards(bag, "2+");
+    add(bag, "Gun Emplacement", 3 * qty(choices, "3 Gun Transporters → 3 Gun Emplacements"));
+    return result;
   });
 
   const mechBase = {
@@ -80,7 +82,28 @@
     const isTitan = skitarii
       ? entry.section === "Mechanicus Allies" && entry.name !== "Cataphractii"
       : ["Battle Titan Formations", "Scout Titan Formations"].includes(entry.section);
-    return cards(bag, isTitan ? "1+" : "2+");
+    const result = cards(bag, isTitan ? "1+" : "2+");
+    // Keep mount and missile variants in the roster. The reference uses their shared profile.
+    for (const [i, option] of entry.form.options.entries()) {
+      const n = entry.counts[i];
+      if (!n) continue;
+      if (option.weapon || option.name.startsWith("Minorus · ")) {
+        add(bag, option.weapon || option.name.split(" · ")[1], -n);
+        add(bag, option.name, n);
+      }
+    }
+    addOptions(bag, choices, ["Linked Neural Network", "Self-Reliant"]);
+    for (const missile of ["Deathstrike", "Vortex", "Warp"])
+      add(bag, missile + " Missile", qty(choices, "Warmonger · Barrage Missile → " + missile));
+    if (bag["Warmonger Class Titan"] > 0) add(bag, "Barrage Missile", 8 - ["Deathstrike", "Vortex", "Warp"].reduce((n, m) => n + (bag[m + " Missile"] || 0), 0));
+    add(bag, "Pin-point Attacks", qty(choices, "Orbital Bombardment → Pin-point Attacks"));
+    add(bag, "Vanquisher", 2 * qty(choices, "Macharius Command · Vulcan Mega-Bolter → 2 Vanquisher"));
+    if (entry.name === "Majoris") {
+      const variant = choices.get("Mars → Golgotha") ? "Golgotha" : choices.get("Mars → Armageddon") ? "Armageddon" : "Mars";
+      delete bag["Ordinatus Majoris"];
+      add(bag, "Ordinatus Majoris (" + variant + ")");
+    }
+    return result;
   }
   registerReferenceResolver("adeptus-mechanicus-titan-legion", entry => mechanicus(entry, false));
   registerReferenceResolver("adeptus-mechanicus-skitarii-legion", entry => mechanicus(entry, true));
@@ -113,8 +136,19 @@
       for (const [unit, delta] of Object.entries(tauAdditions[option] || {})) add(bag, unit, delta * n);
     }
     const result = cards(bag, ["Crisis Battlesuit Cadre", "Manta Dropship"].includes(entry.name) ? "1+" : "2+");
+    if (bag.Hammerhead > 0) {
+      const rail = qty(choices, "Базовый · Railgun") + qty(choices, "Hammerhead · Railgun");
+      const fusion = qty(choices, "Базовый · Twin Fusion Cannon") + qty(choices, "Hammerhead · Twin Fusion Cannon");
+      add(bag, "Hammerhead (Ion Cannon)", bag.Hammerhead - rail - fusion);
+      add(bag, "Hammerhead (Railgun)", rail);
+      add(bag, "Hammerhead (Twin Fusion Cannon)", fusion);
+      delete bag.Hammerhead;
+    }
+    add(bag, "Bonded Team", qty(choices, "Bonded Team"));
     if (entry.name === "Tiger Shark Squadron" && qty(choices, "Отдельная формация: 6 Gun Drones")) {
       result.additionalInitiative = [{name: "Gun Drones", initiative: "2+"}];
+      bag["Gun Drones (отдельная формация)"] = bag["Gun Drones"];
+      delete bag["Gun Drones"];
     }
     return result;
   });
@@ -165,7 +199,11 @@
     replace(bag, "Hormagaunts", "Termagants", qty(choices, "Базовый Hormagaunt → Termagant"));
     replace(bag, "Hive Tyrant", "Tyranid Warriors", qty(choices, "Hive Tyrant → 2 Tyranid Warriors"), 2);
     replace(bag, "Hive Tyrant", "Dominatrix", qty(choices, "Hive Tyrant → Dominatrix"));
-    return cards(bag, entry.name === "Brood Nest" ? "—" : "1+");
+    const result = cards(bag, entry.name === "Brood Nest" ? "—" : "1+");
+    if (entry.name === "Brood Nest") add(bag, "Brood Nest");
+    for (const [i, option] of entry.form.options.entries())
+      if (option.group === "Оружие") add(bag, option.name, entry.counts[i]);
+    return result;
   });
 
   // The Ork army data already describes its core and option-level unit deltas.
@@ -187,7 +225,6 @@
         add(bag, gargantProfileNames[name] || name, n);
       }
     }
-    replace(bag, "Kill Kroozer", "Battlekroozer", qty(choices, "Kill Kroozer → Battlekroozer"));
     addOptions(bag, choices, ["Mekboy Bad Ork Bikerboy", "Mekboy Big Boss", "Warlord", "Wyrdboy"]);
     return cards(bag, "3+");
   }

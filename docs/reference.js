@@ -1,9 +1,11 @@
 "use strict";
 
 const referenceResolvers = new Map();
-function registerReferenceResolver(slug, resolve) {
+function registerReferenceResolver(slug, resolve, describe) {
   if (referenceResolvers.has(slug)) throw new Error("Повтор привязок профилей: " + slug);
   referenceResolvers.set(slug, resolve);
+  ARMIES.get(slug).composition = describe || ((entry, roster) =>
+    Roster.counted(resolve(entry, roster).parts) || "Состав не выбран");
 }
 
 const RosterReference = (() => {

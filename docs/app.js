@@ -160,12 +160,6 @@
     return '<details class="warnings"' + (expanded ? " open" : "") + '><summary>Замечания к ростеру · ' +
       messages.length + '</summary><ul>' + messages.map(m => '<li>' + esc(m) + '</li>').join("") + '</ul></details>';
   }
-  function chosen(entry) {
-    return Roster.options(entry.form).flatMap((opt, i) => entry.counts[i] ? [entry.counts[i] + " × " + opt.name] : []);
-  }
-  function detailsOf(entry) {
-    return entry.form.details ? entry.form.details(entry, roster) : "";
-  }
   function renderSheet() {
     roster = Roster.decode(raw);
     document.querySelector(".sheet-top h2").textContent = rosterName(raw);
@@ -173,20 +167,22 @@
     const remaining = raw.budget - roster.total;
     $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
       '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
-      Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>Позиций · ' +
+      Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>Формаций · ' +
       roster.entries.length + '</span><span>' + (remaining >= 0 ? 'Осталось ' : 'Сверх лимита ') + point(Math.abs(remaining)) + '</span></div></div>';
     $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) : "";
     if (!roster.entries.length) {
       $("roster-list").innerHTML = '<div class="empty"><div class="empty-mark" aria-hidden="true"></div><strong>Ростер пока пуст</strong><p>Выберите формацию в каталоге и нажмите «+».</p></div>';
     } else {
-      $("roster-list").innerHTML = roster.entries.map((entry, i) => {
-        const summary = [...chosen(entry), detailsOf(entry)].filter(Boolean).join(" · ") || entry.form.units;
+      $("roster-list").innerHTML = roster.groups.map((copies, i) => {
+        const entry = copies.at(-1);
+        const edit = (copies.length > 1 ? "Настроить одну копию " : "Настроить ") + entry.name;
+        const remove = (copies.length > 1 ? "Удалить одну копию " : "Удалить формацию ") + entry.name;
         return '<div class="roster-row"><span class="row-id">' + String(i+1).padStart(2,"0") +
-          '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '"><span class="form-name">' +
-          esc(entry.name) + '</span><div class="units">' + esc(summary) + '</div></button><span class="form-points">' +
-          num(entry.total) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
-          '" aria-label="Настроить ' + esc(entry.name) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
-          esc(entry.id) + '" aria-label="Удалить формацию ' + esc(entry.name) + '" title="Удалить формацию ' + esc(entry.name) + '">×</button></div>';
+          '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '" title="' + esc(edit) + '"><span class="form-name">' +
+          esc(Roster.groupName(copies)) + '</span><div class="units">' + esc(Roster.composition(entry, roster)) + '</div></button><span class="form-points" title="' +
+          copies.length + ' × ' + point(entry.total) + '">' + num(entry.total * copies.length) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
+          '" aria-label="' + esc(edit) + '" title="' + esc(edit) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
+          esc(entry.id) + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
       }).join("");
     }
     const memo = $("reference-body");
@@ -242,7 +238,6 @@
     const oldScroll = dialog.scrollTop;
     const focused = document.activeElement?.dataset;
     const opts = Roster.options(e.form);
-    const rules = [e.form.note, detailsOf(e)].filter(Boolean);
     const rows = opts.map((opt, i) => {
       const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
       const curCost = Roster.optionCost(opt, qty, e, roster);
@@ -256,8 +251,8 @@
         '"><button data-act="plus" data-opt="' + i + '" aria-label="Добавить ' + esc(opt.name) + '"' +
         (qty + step > max ? ' disabled' : '') + '>+</button></div></div>';
     }).join("");
-    const body = '<p class="dialog-intro">' + esc(e.form.units) + '</p><p class="subtle">Базовая стоимость · ' + point(e.form.cost) + '</p>' +
-      rules.map(rule => '<p class="subtle">' + esc(rule) + '</p>').join("") + warningList(e.messages, true) +
+    const body = '<p class="dialog-intro">' + esc(Roster.composition(e, roster)) + '</p><p class="subtle">Базовая стоимость · ' + point(e.form.cost) + '</p>' +
+      (e.form.note ? '<p class="subtle">' + esc(e.form.note) + '</p>' : '') + warningList(e.messages, true) +
       (opts.length ? '<h3 class="group-head">Состав и улучшения</h3>' + rows : '') +
       '<div class="details-foot"><strong>Стоимость · ' + point(e.total) + '</strong>' + linkBtn("close","Готово","primary") +
       '</div><div class="dialog-actions">' + linkBtn("duplicate","Дублировать формацию") + linkBtn("remove","Убрать из ростера","text-btn danger") + '</div>';
@@ -371,10 +366,11 @@
     if (act === "remove") {
       const index = raw.entries.findIndex(item => item.id === (id ?? editing));
       if (index < 0) return;
+      const row = roster.groups.findIndex(copies => copies.some(entry => entry.id === raw.entries[index].id));
       raw.entries.splice(index, 1);
       draftChanged(); close();
-      const options = $("roster-list").querySelectorAll('.icon[data-act="edit"]');
-      (options[index] || options[index - 1] || $("save-roster")).focus({preventScroll:true});
+      const buttons = $("roster-list").querySelectorAll('.icon[data-act="remove"]');
+      (buttons[row] || buttons[row - 1] || $("save-roster")).focus({preventScroll:true});
     }
     if (act === "remove-roster") {
       open("confirm","Удалить ростер?", '<p>' + esc(library.get(id).title) + ' будет удалён из этого браузера.</p><div class="dialog-actions">' +

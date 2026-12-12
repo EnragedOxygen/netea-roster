@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   function opt(name, cost, max = 1, more = {}) { return {name, cost, max, ...more}; }
-  function form(name, units, cost, options = [], more = {}) { return {name, units, cost, options, ...more}; }
+  function form(name, units, cost, options = [], more = {}) { return {name, units, cost, options, composition:describeFormation, ...more}; }
   function section(name, forms, note = '') { return {name, forms, note}; }
   function unique(name, units, cost, options = []) { return form(name, units, cost, options, {max:1}); }
   function oneOf(names, prices, group, min = 0, max = 1) {
@@ -30,6 +30,59 @@
     return form(name, n + ' × ' + unit, cost * n, [opt('+ ' + unit, cost, max-n)]);
   }
   function selection(e, names) { return names.find(n => qty(e,n)) || names[0]; }
+
+  // Fixed complements in this catalogue use comma-separated "[count] unit" terms.
+  // Variable complements instead come entirely from the chosen options.
+  const selectedCore = new Set(['Aspect Warrior','Engine of Vaul','Eques Maniple','Daemon Pool','Knight Pack','Slaanesh Daemon Scout Titans']);
+  const unitNames = {
+    Falcons:'Falcon', 'War Walkers':'War Walker', 'Wave Serpents':'Wave Serpent', Jetbike:'Jetbikes',
+    'Saim-Hann Jetbikes (Scout)':'Saim-Hann Jetbikes', 'Titan Pulsars':'Titan Pulsar', Wraithblades:'Wraithblade', Wraithlords:'Wraithlord',
+    Ranger:'Rangers', Pathfinder:'Pathfinders', Hornets:'Hornet', Obelisks:'Obelisk', Monoliths:'Monolith', Ravagers:'Ravager',
+    'Daemonic Assault Engines':'Daemonic Assault Engine', Firelords:'Firelord', Cultist:'Cultists', Mutant:'Mutants',
+    'Chaos Space Marine':'Chaos Space Marines', Rhinos:'Chaos Rhinos', 'Land Raiders':'Chaos Land Raiders', Vindicators:'Chaos Vindicators',
+    Dreadnoughts:'Chaos Dreadnoughts', Cruiser:'Devastation Class Cruiser'
+  };
+  function describeFormation(e, roster) {
+    const parts = {};
+    const extra = [];
+    function addTerms(text, multiplier) {
+      for (const term of text.split(/, | и | \+ /)) {
+        const [, count, label] = term.match(/^(?:(\d+) (?:× )?)?(.+)$/);
+        const unit = unitNames[label] || label;
+        parts[unit] = (parts[unit] || 0) + Number(count || 1) * multiplier;
+      }
+    }
+    const core = e.form.units;
+    if (e.name === 'Plague Zombie Infestations') extra.push(core);
+    else if (e.name === 'Cult Marines') addTerms('Chaos Lord', 1);
+    else if (!selectedCore.has(e.name) && !e.form.options.some(o => o.group === 'Танки') &&
+        !(roster.army === 'dark-eldar' && e.name === 'Spacecraft')) addTerms(core, 1);
+    for (const [i, opt] of e.form.options.entries()) {
+      const n = e.counts[i];
+      if (!n) continue;
+      const name = opt.name;
+      if (name === '+ Базовый юнит') {
+        addTerms(core.split(', ')[0].replace(/^\d+ /, ''), n);
+      } else if (name === 'Wave Serpents для всей пехоты') {
+        addTerms('Wave Serpent', 4 + qty(e,'+ Wraithblade') + qty(e,'+ Wraithguard'));
+      } else if (name === 'Dreadclaws' || name === 'Drop Pods') {
+        extra.push(name + ' (' + e.form.podPassengers(e) + ' юн.)');
+      } else {
+        const [to, from] = name.replace(/^\+ /, '').split(' вместо ');
+        addTerms(to, n);
+        if (from) addTerms(name === 'Saim-Hann Vyper вместо Jetbike' ? 'Saim-Hann Jetbikes' : from, -n);
+      }
+    }
+    if (qty(e,'Autarch') && roster.army === 'eldar-biel-tan') addTerms('Exarch', -1);
+    if (qty(e,'Wraithseer')) addTerms('Spiritseer', -1);
+    if (qty(e,'Archon')) addTerms('Dracon', -1);
+    if (qty(e,'Warsmith') || qty(e,'Daemon Prince')) {
+      const leader = ['Chaos Lord','Sorcerer Lord','Iron Warriors Lord','Demagogue','Aspiring Champion'].find(name => parts[name] > 0);
+      if (leader) addTerms(leader, -1);
+    }
+    if (qty(e,'Daemonic Pact') && e.form.podPassengers) extra.push('1 × ' + (roster.army.endsWith('red-corsairs') ? 'Minor' : 'Lesser') + ' Daemon в пуле');
+    return [Roster.counted(parts), ...extra].filter(Boolean).join(' · ') || (e.name === 'Daemon Pool' ? 'Пул пуст' : 'Состав не выбран');
+  }
 
 
   const wraithseer = opt('Wraithseer',100);

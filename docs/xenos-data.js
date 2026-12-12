@@ -191,13 +191,24 @@
   const extras=(names,cost)=>names.map(n=>plus(n,cost));
   function orkForm(name,core,prices,opts=[],other={}) {
     return sizeForm(name,Object.entries(core).map(([n,q])=>q+' '+n).join(' + '),prices,opts,{
-      ...other,core,details:e=>'Состав: '+Object.entries(unitsOf(e)).filter(([,n])=>n>0).map(([unit,n])=>n+' × '+unit).join(', ')+'.'
+      ...other,core,composition:orkComposition,details:e=>'Состав: '+orkComposition(e)+'.'
     },true);
   }
   function unitsOf(e) {
     const bag=Object.fromEntries(Object.entries(e.form.core||{}).map(([n,q])=>[n,q*size(e)]));
     e.form.options.forEach((o,i)=>{for(const [n,q] of Object.entries(o.units||{}))bag[n]=(bag[n]||0)+q*e.counts[i];});
     return bag;
+  }
+  function orkComposition(e) {
+    const units = unitsOf(e);
+    for (const [i, opt] of e.form.options.entries()) {
+      if (!e.counts[i] || opt.units || opt.group === 'Размер') continue;
+      const [original, replacement] = opt.name.split(' → ');
+      const mount = original.split(' · ').slice(0, -1);
+      const name = replacement ? [...mount, replacement].join(' · ') : opt.name;
+      units[name] = (units[name] || 0) + e.counts[i];
+    }
+    return Roster.counted(units);
   }
   const inBag=(bag,names)=>names.reduce((acc,n)=>acc+(bag[n]||0),0);
   const mix=(base,alternatives,perSize)=>alternatives.map(n=>({...plus('Базовый '+base+' → '+n,0,{[base]:-1,[n]:1},perSize),replaceBase:base}));
@@ -209,7 +220,7 @@
   const stompaGuns=limited('Stompa · Big Gun → Kombat ’Ammer',0,e=>unitsOf(e).Stompa||0);
   const fightas=()=>orkForm('Fighta Sqwadron',{'Fighta Bommer':3},[150],[plus('Fighta Bommer',50,{'Fighta Bommer':1},6)]);
   const landa=()=>orkForm('Landa',{Landa:1},[200]);
-  const kroozer=()=>orkForm('Kill Kroozer',{'Kill Kroozer':1},[150],[opt('Kill Kroozer → Battlekroozer',50)],{max:1});
+  const kroozer=()=>orkForm('Kill Kroozer',{'Kill Kroozer':1},[150],[{...opt('Kill Kroozer → Battlekroozer',50),units:{'Kill Kroozer':-1,Battlekroozer:1}}],{max:1});
   function orkChecks(e) {
     const bag=unitsOf(e), msgs=[];
     const replaced=e.form.options.filter(o=>o.replaceBase);
