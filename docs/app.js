@@ -179,7 +179,8 @@
           '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '"><span class="form-name">' +
           esc(entry.name) + '</span><div class="units">' + esc(summary) + '</div></button><span class="form-points">' +
           num(entry.total) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
-          '" aria-label="Настроить ' + esc(entry.name) + '">⋯</button></div>';
+          '" aria-label="Настроить ' + esc(entry.name) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
+          esc(entry.id) + '" aria-label="Удалить формацию ' + esc(entry.name) + '" title="Удалить формацию ' + esc(entry.name) + '">×</button></div>';
       }).join("");
     }
   }
@@ -348,8 +349,12 @@
       draftChanged(); close(); notice("Формация продублирована");
     }
     if (act === "remove") {
-      raw.entries = raw.entries.filter(item => item.id !== editing);
+      const index = raw.entries.findIndex(item => item.id === (id ?? editing));
+      if (index < 0) return;
+      raw.entries.splice(index, 1);
       draftChanged(); close();
+      const options = $("roster-list").querySelectorAll('.icon[data-act="edit"]');
+      (options[index] || options[index - 1] || $("save-roster")).focus({preventScroll:true});
     }
     if (act === "remove-roster") {
       open("confirm","Удалить ростер?", '<p>' + esc(library.get(id).title) + ' будет удалён из этого браузера.</p><div class="dialog-actions">' +
