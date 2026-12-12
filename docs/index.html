@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#172125">
   <meta name="description" content="Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.">
   <title>Конструктор ростеров · NetEA</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=reference-1">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -28,6 +28,7 @@
         <div class="select-wrap"><select id="section-filter" aria-label="Раздел формаций"></select></div></div>
         <div id="forms"></div>
       </section>
+      <div class="roster-column">
       <section class="sheet panel" aria-label="Текущий ростер">
         <div class="sheet-top"><div class="section-heading"><span class="section-symbol sheet-symbol" aria-hidden="true">≡</span><h2>Мой ростер</h2></div>
           <div class="sheet-controls"><button class="text-btn" data-act="settings" title="Изменить название и лимит">Настроить</button>
@@ -35,6 +36,11 @@
         <div id="score"></div><div id="checks"></div><div id="roster-list"></div>
         <div class="sheet-actions"><button class="secondary" data-act="export">Экспорт</button><button class="secondary" data-act="print">Печать</button></div>
       </section>
+      <details class="reference panel" id="reference" open>
+        <summary><h2>Памятка по ростеру</h2></summary>
+        <div id="reference-body"></div>
+      </details>
+      </div>
     </div>
     <footer><span>NetEA · Epic Armageddon</span><span id="edition"></span></footer>
   </main>
@@ -51,6 +57,11 @@
   <script src="imperium-data.js"></script>
   <script src="chaos-data.js"></script>
   <script src="xenos-data.js"></script>
-  <script src="app.js?v=formation-remove"></script>
+  <script src="reference-data.js"></script>
+  <script src="reference.js"></script>
+  <script src="reference-imperium.js"></script>
+  <script src="reference-chaos.js"></script>
+  <script src="reference-xenos.js"></script>
+  <script src="app.js?v=reference-1"></script>
 </body>
 </html>

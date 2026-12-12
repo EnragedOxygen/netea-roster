@@ -183,6 +183,14 @@
           esc(entry.id) + '" aria-label="Удалить формацию ' + esc(entry.name) + '" title="Удалить формацию ' + esc(entry.name) + '">×</button></div>';
       }).join("");
     }
+    const memo = $("reference-body");
+    if (memo) {
+      if (typeof RosterReference !== "undefined" && typeof REFERENCE_DATA !== "undefined" && referenceResolvers.has(roster.army)) {
+        RosterReference.render(memo, roster, esc);
+      } else {
+        memo.textContent = "Не удалось загрузить памятку. Обновите страницу или распакуйте архив целиком.";
+      }
+    }
   }
   function draftChanged() { hasEdits = true; renderSheet(); }
   function armies(newRoster = false) {
@@ -460,6 +468,7 @@
     save.textContent = "Сохранить";
     document.querySelector('[data-act="settings"]').after(save);
   }
+  if ($("reference") && window.matchMedia("(max-width:720px)").matches) $("reference").open = false;
   readLibrary().then(saved => {
     raw = structuredClone(saved || Roster.create(defaultSlug));
     renderAll();

@@ -9,8 +9,11 @@ for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   const src = new URL(file, dist);
   if (!src.pathname.endsWith("/app.js")) runInContext(readFileSync(src, "utf8"), context, {filename:file});
 }
-const {ARMIES, ARMY_INDEX, Roster} = runInContext("({ARMIES, ARMY_INDEX, Roster})", context);
+const {ARMIES, ARMY_INDEX, Roster, RosterReference, REFERENCE_DATA, referenceResolvers} =
+  runInContext("({ARMIES, ARMY_INDEX, Roster, RosterReference, REFERENCE_DATA, referenceResolvers})", context);
 assert.deepEqual([...ARMIES.keys()].sort(), Object.keys(ARMY_INDEX).sort());
+assert.deepEqual([...referenceResolvers.keys()].sort(), Object.keys(ARMY_INDEX).sort());
+assert.deepEqual(Object.keys(REFERENCE_DATA.armies).sort(), Object.keys(ARMY_INDEX).sort());
 
 let positions = 0;
 for (const [slug, army] of ARMIES) {
@@ -26,8 +29,15 @@ for (const [slug, army] of ARMIES) {
       assert.equal(Roster.startingCost(form, section.name, base.budget), roster.total);
       assert.ok(Number.isInteger(roster.total) && roster.total >= 0);
       assert.ok(Roster.format(base, roster).includes(form.name));
-      for (const option of Roster.options(form)) {
+      const memo = RosterReference.collect(roster);
+      assert.ok([...memo.initiative.values()].some(names => names.has(form.name)), form.name);
+      for (const [i, option] of Roster.options(form).entries()) {
         assert.ok(Roster.maximum(option, roster.entries[0], roster) >= 0, form.name + "/" + option.name);
+        const choices = base.entries[0].choices;
+        const original = choices[i][1];
+        choices[i][1] = original ? 0 : (option.step || 1);
+        RosterReference.collect(Roster.decode(base));
+        choices[i][1] = original;
       }
       positions++;
     }
@@ -47,7 +57,7 @@ function build(slug, entries, budget = 3000) {
     }
   }
   const roster = Roster.decode(raw);
-  return {total:roster.total, problems:Roster.problems(roster), text:Roster.format(raw, roster)};
+  return {total:roster.total, problems:Roster.problems(roster), text:Roster.format(raw, roster), memo:RosterReference.collect(roster)};
 }
 
 const codex = "space-marine-codex-astartes";
@@ -73,4 +83,19 @@ assert.equal(build(leg,[["Emperor"],["Warhound Pack",{"Warhound II · Inferno Gu
 const warband = build("ork-war-horde",[["Warband",{Big:1,Warlord:1}]]);
 assert.equal(warband.total,350);
 assert.match(warband.text,/12 × Boyz/);
-console.log("Verified " + ARMIES.size + " armies, " + positions + " catalogue entries, and boundary cases.");
+const minerva = build("imperial-guard-minervan-tank-legion", [["Artillery Company", {Hydra:1}],["Reaver"],["Artillery Company"]]).memo;
+assert.equal(minerva.initiative.get("2+").get("Artillery Company"), 2);
+assert.equal(minerva.initiative.get("1+").get("Reaver"), 1);
+assert.equal(minerva.units.filter(p => p.name === "Basilisk").length, 1);
+const hydra = minerva.units.find(p => p.name === "Hydra");
+assert.equal(hydra.type, "AV");
+assert.ok(hydra.weapons.some(row => row[2].includes("AA")));
+assert.ok(!minerva.units.some(p => p.name === "Manticore"));
+const replaced = build("eldar-iyanden", [["Ghost Warrior", {"4 Wraithguard вместо 4 Wraithblades":1,"Wraithseer":1}]]).memo;
+assert.ok(replaced.initiative.get("1+").has("Ghost Warrior"));
+assert.ok(replaced.units.some(p => p.name === "Wraithguard"));
+assert.ok(!replaced.units.some(p => p.name === "Wraithblade"));
+const tactical = build(codex,[["Tactical"]]).memo;
+assert.ok(tactical.optional.some(p => p.name === "Rhino"));
+assert.ok(!tactical.units.some(p => p.name === "Rhino"));
+console.log("Verified " + ARMIES.size + " armies, " + positions + " catalogue entries, roster references, and boundary cases.");
