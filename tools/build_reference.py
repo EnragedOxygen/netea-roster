@@ -1,10 +1,9 @@
 """Compile the offline reference from the same NetEA army pages as the catalogue."""
 
 import argparse
-import csv
-import hashlib
 import json
 import re
+from html import escape
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -21,7 +20,32 @@ def cell(node):
         norm(part) for part in [node.text or "", *(br.tail or "" for br in node.findall("br"))] if norm(part))
 
 
-def profile(unit, notes):
+def source_html(node):
+    """Keep the original wording, emphasis and block order; export only known markup."""
+    tag = node.tag
+    if tag not in {"div", "p", "em", "i", "strong", "q", "span", "sup", "a", "ul", "ol",
+                   "li", "dl", "dt", "dd", "table", "caption", "thead", "tbody", "tr", "td", "th"}:
+        raise ValueError(f"Unrecognised markup in NetEA rule: {tag}")
+    attrs = ""
+    if tag == "a":
+        href = node.get("href", "")
+        if not re.fullmatch(r"(?:/tournament-pack/)?#[\w-]+", href):
+            raise ValueError(f"Review NetEA cross-reference: {href}")
+        attrs = f' href="{escape(href)}" target="_blank" rel="noopener"'
+    if tag in {"td", "th"}:
+        for attr in ("colspan", "rowspan"):
+            if node.get(attr):
+                attrs += f' {attr}="{int(node.get(attr))}"'
+    body = escape(node.text or "")
+    for child in node:
+        if isinstance(child.tag, str):
+            body += source_html(child)
+        body += escape(child.tail or "")
+    markup = f"<{tag}{attrs}>{body}</{tag}>"
+    return f'<div class="ref-table">{markup}</div>' if tag == "table" else markup
+
+
+def profile(unit):
     stats = {item.get("class"): cell(item) for item in unit.xpath('./div[@class="stats"]/span')}
     if set(stats) != {"name", "type", "speed", "armour", "cc", "ff"}:
         raise ValueError(f"Unknown datasheet layout: {stats}")
@@ -29,35 +53,32 @@ def profile(unit, notes):
     for line in unit.xpath('./div[@class="weapons"]/div[@class="weapon"]/div[@class="weapon_line"]'):
         name, distance, firepower = line[:3]
         power = text(firepower.find("span"))
-        traits = [li.find("abbr").get("title") if li.find("abbr") is not None else text(li)
-                  for li in firepower.xpath("./ul/li")]
-        attack = ", ".join(filter(None, [power, *traits]))
+        traits = firepower.xpath("./ul/li")
+        attack = ", ".join(filter(None, [power, *(text(li) for li in traits)]))
         if text(name) != "-" or text(distance) or attack:
-            weapons.append([text(name), text(distance), attack])
+            row = [text(name), text(distance), attack]
+            definitions = [f'{text(a)} — {a.get("title")}' for a in firepower.xpath("./ul/li/abbr[@title]")]
+            if definitions:
+                row.append(", ".join(definitions))
+            weapons.append(row)
     abilities = [text(li) for li in unit.xpath('./div[@class="notes"]/ul/li')]
-    details = []
-    for paragraph in unit.xpath('./div[@class="notes"]/p'):
-        digest = hashlib.sha256(text(paragraph).encode()).hexdigest()[:16]
-        if digest not in notes:
-            raise ValueError(f"Review changed unit notes: {stats['name']} ({digest})")
-        details.append(notes[digest])
+    details = [source_html(p) for p in unit.xpath('./div[@class="notes"]/p')]
     return {**stats, "weapons": weapons, "abilities": abilities, "notes": details}
 
 
-def rule_tables(block):
-    tables = []
-    for table in block.xpath(".//table[not(ancestor::aside)]"):
-        rows = [[text(c) for c in row.xpath("./th|./td")] for row in table.xpath("./tbody/tr")]
-        if rows:
-            tables.append({"title": text(table.find("caption")), "headers": [
-                text(th) for th in table.xpath("./thead/tr/th")], "rows": rows})
-    return tables
+def special_rules_intro(doc):
+    paragraphs = []
+    for heading in doc.xpath('//section[contains(@class,"_army_list")]//h4[normalize-space(.)="Special Rules"]'):
+        for sibling in heading.itersiblings():
+            if not isinstance(sibling.tag, str):
+                continue
+            if sibling.tag not in {"p", "ul", "ol", "table"}:
+                break
+            paragraphs.append(source_html(sibling))
+    return "".join(paragraphs)
 
 
 def compile_reference(cache):
-    summaries = dict(csv.reader((ROOT / "tools/reference-rules.tsv").read_text(encoding="utf-8").splitlines(), delimiter="\t"))
-    notes = {row["source"]: row["summary"] for row in json.loads(
-        (ROOT / "tools/reference-unit-notes.json").read_text(encoding="utf-8"))}
     sources = json.loads((ROOT / "tools/sources.json").read_text(encoding="utf-8"))
     index = read_html("/", cache)
     profiles, indexes, rules, armies = [], {}, {}, {}
@@ -68,7 +89,7 @@ def compile_reference(cache):
         army = {"pdf": urljoin(ORIGIN + "/", pdf), "profiles": [], "rules": []}
         names = set()
         for unit in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " unit ")]'):
-            data = profile(unit, notes)
+            data = profile(unit)
             if data["name"] in names:
                 raise ValueError(f"Duplicate profile: {slug} {data['name']}")
             names.add(data["name"])
@@ -80,19 +101,21 @@ def compile_reference(cache):
         for block in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " special_rule ")]'):
             heading = block.find("h3")
             rule_id = heading.get("id")
-            rule = {"name": text(heading), "summary": summaries[rule_id], "tables": rule_tables(block)}
+            # The sibling <aside> contains the site's separate FAQ, not the rule text.
+            body, = block.xpath("./div")
+            rule = {"name": text(heading), "body": source_html(body)}
             if rule_id in rules and rules[rule_id] != rule:
                 raise ValueError(f"Conflicting army rule: {slug} {rule_id}")
             rules[rule_id] = rule
             army["rules"].append(rule_id)
         paragraphs = doc.xpath('//section[contains(@class,"_army_list")]//p[not(ancestor::aside)]')
-        ratings = [match[1] for p in paragraphs if (match := re.search(r"have a strategy rating of (\d+)", text(p)))]
+        ratings = [(int(match[1]), source_html(p)) for p in paragraphs
+                   if (match := re.search(r"have a strategy rating of (\d+)", text(p)))]
         if len(ratings) != 1 or not army["profiles"] or not army["rules"]:
             raise ValueError(f"Incomplete army source: {slug}")
-        army["strategy"] = int(ratings[0])
+        army["strategy"], army["initiativeText"] = ratings[0]
+        army["ruleIntro"] = special_rules_intro(doc)
         armies[slug] = army
-    if rules.keys() != summaries.keys():
-        raise ValueError(f"Review rule inventory: {rules.keys() ^ summaries.keys()}")
     return {"armies": armies, "rules": rules, "profiles": profiles}
 
 

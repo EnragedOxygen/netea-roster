@@ -14,6 +14,20 @@ const {ARMIES, ARMY_INDEX, Roster, RosterReference, REFERENCE_DATA, referenceRes
 assert.deepEqual([...ARMIES.keys()].sort(), Object.keys(ARMY_INDEX).sort());
 assert.deepEqual([...referenceResolvers.keys()].sort(), Object.keys(ARMY_INDEX).sort());
 assert.deepEqual(Object.keys(REFERENCE_DATA.armies).sort(), Object.keys(ARMY_INDEX).sort());
+for (const rule of Object.values(REFERENCE_DATA.rules)) {
+  assert.ok(rule.body.includes("<p>") || rule.body.includes("<dl>"), rule.name);
+  assert.doesNotMatch(rule.body, /[А-Яа-яЁё]/u, rule.name);
+}
+for (const army of Object.values(REFERENCE_DATA.armies)) {
+  assert.match(army.initiativeText, /initiative rating|initiative of|initiative value/i);
+  assert.doesNotMatch(army.initiativeText + army.ruleIntro, /[А-Яа-яЁё]/u);
+}
+for (const profile of REFERENCE_DATA.profiles) {
+  for (const note of profile.notes) {
+    assert.match(note, /^<p>/);
+    assert.doesNotMatch(note, /[А-Яа-яЁё]/u, profile.name);
+  }
+}
 
 let positions = 0;
 for (const [slug, army] of ARMIES) {
