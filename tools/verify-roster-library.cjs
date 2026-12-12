@@ -16,7 +16,7 @@ async function writeOld(page, records) {
 }
 
 async function openLibrary(page) {
-  await page.locator(".score-name").waitFor();
+  await page.locator(".score-number").waitFor();
   await page.locator('[data-act="library"]').click();
 }
 
@@ -70,6 +70,21 @@ async function remove(page, id) {
     await Promise.all(tabs.map(page => expectRows(page, [savedId])));
     await remove(first, savedId);
     await Promise.all(tabs.map(page => expectRows(page, [])));
+    const imported = {...starter, title: "Ghazghkull · Зелёная волна · 5000", army: "ork-war-horde", budget: 5000};
+    await first.locator("#import-file").setInputFiles({name: "orks.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(imported))});
+    await first.getByRole("heading", {name: imported.title, exact: true}).waitFor();
+    await first.locator('[data-act="settings"]').click();
+    const renamed = "Ghazghkull <&> Orks";
+    await first.locator("#roster-title").fill(renamed);
+    await first.locator("#settings-form button").click();
+    await first.getByRole("heading", {name: renamed, exact: true}).waitFor();
+    await first.locator("#save-roster").click();
+    await first.reload();
+    await openLibrary(first);
+    assert.equal(await first.locator(".library-open strong").innerText(), renamed);
+    await first.locator(".library-open").click();
+    await first.getByRole("heading", {name: renamed, exact: true}).waitFor();
     console.log("Passed: legacy migration, deletion in four tabs, stale writes, reload, explicit blank save.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

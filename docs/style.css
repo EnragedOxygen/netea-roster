@@ -37,10 +37,10 @@ h1{font:600 clamp(2.7rem,5vw,4.4rem)/1.04 "Barlow Condensed","Arial Narrow",sans
 .work-grid{display:grid;grid-template-columns:minmax(0,1.34fr) minmax(325px,1fr);align-items:start;gap:22px;margin-top:24px}
 .panel{background:#fdfefb;border:1px solid #cdd5d2;border-radius:7px;overflow:hidden}
 .catalog>.section-heading,.sheet-top{padding:21px 23px 15px}
-.section-heading,.sheet-top,.score-top,.form-row,.sheet-actions,.inline,.dialog-head,.details-foot,.library-item,.edit-row{display:flex;align-items:center}
+.section-heading,.sheet-top,.form-row,.sheet-actions,.inline,.dialog-head,.details-foot,.library-item,.edit-row{display:flex;align-items:center}
 .section-heading{gap:10px}
 .section-symbol{font:1.55rem/1 var(--mono);color:var(--action);width:24px;text-align:center}
-.sheet-symbol{border:2px solid currentColor;width:18px;height:20px;line-height:14px;font-size:1.05rem;margin:0 3px}
+.sheet-symbol{flex:none;border:2px solid currentColor;width:18px;height:20px;line-height:14px;font-size:1.05rem;margin:0 3px}
 h2{font-size:clamp(1.13rem,1.7vw,1.45rem);line-height:1.22;letter-spacing:-.035em;margin:0}
 h3{font-size:1rem;margin:0}
 .filters{display:flex;gap:9px;padding:0 23px 20px}
@@ -70,13 +70,13 @@ h3{font-size:1rem;margin:0}
 .icon,.add{font:1.35rem/1 var(--mono);height:34px;width:34px;flex-shrink:0;display:grid;place-items:center}
 .add{color:#224c44;background:#edf3ed;border-color:#cddacf}
 .add:hover,.secondary:hover,.icon:hover,.qty button:hover{background:var(--hover)}
-.sheet-top,.score-top,.dialog-head,.details-foot{justify-content:space-between;gap:10px}
+.sheet-top,.dialog-head,.details-foot{justify-content:space-between;gap:10px}
 .sheet-top{flex-wrap:wrap}
+.sheet-top .section-heading{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
 .sheet-controls{display:flex;align-items:center;gap:12px;margin-inline-start:auto}
 .text-btn{color:var(--action);font-size:.88rem;font-weight:600;padding:5px 0}
 .text-btn:hover,.top-source:hover,.banner-actions a:hover{text-decoration:underline}
 .score-card{background:#eaf0e9;border:1px solid #d5dfd4;border-radius:5px;margin:0 22px 15px;padding:14px 16px}
-.score-name{font-size:.9rem;font-weight:600;overflow-wrap:anywhere}
 .score-number{font:600 2.45rem/1 "Barlow Condensed",sans-serif;white-space:nowrap}
 .score-number small{font: .85rem var(--mono);color:#51645c}
 .meter{height:5px;border-radius:2px;background:#cdd9ce;margin:13px 0 6px;overflow:hidden}

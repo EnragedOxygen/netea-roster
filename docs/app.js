@@ -5,6 +5,7 @@
   const esc = val => String(val ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const num = val => val.toLocaleString("ru-RU");
   const point = val => num(val) + " очк.";
+  const rosterName = item => item.title.trim() || "Новый ростер";
   const signed = n => (n > 0 ? "+" : "") + point(n);
   const date = str => str.split("-").reverse().join(".");
   const prefix = "netea.workshop.v2.roster.";
@@ -167,11 +168,11 @@
   }
   function renderSheet() {
     roster = Roster.decode(raw);
+    document.querySelector(".sheet-top h2").textContent = rosterName(raw);
     $("save-roster").disabled = library.has(raw.id) && !hasEdits;
     const remaining = raw.budget - roster.total;
-    $("score").innerHTML = '<div class="score-card"><div class="score-top"><span class="score-name">' + esc(raw.title) +
-      '</span><span class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
-      '</small></span></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
+    $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
+      '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>Позиций · ' +
       roster.entries.length + '</span><span>' + (remaining >= 0 ? 'Осталось ' : 'Сверх лимита ') + point(Math.abs(remaining)) + '</span></div></div>';
     $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) : "";
@@ -222,12 +223,12 @@
     const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
       const result = Roster.decode(item);
       return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
-        '"><strong>' + esc(item.title) + '</strong><div class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        '"><strong>' + esc(rosterName(item)) + '</strong><div class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
         num(result.total) + ' / ' + point(item.budget) + '</div></button><button class="text-btn danger" data-act="remove-roster" data-id="' +
         esc(item.id) + '">Удалить</button></div>';
     });
     open("library", "Мои ростеры", '<p class="dialog-intro subtle">' +
-      (rows.length ? 'Здесь хранятся ростеры, сохранённые в этом браузере.' : 'Список пока пуст. Чтобы добавить ростер, нажмите «Сохранить» в панели «Мой ростер».') + '</p>' +
+      (rows.length ? 'Здесь хранятся ростеры, сохранённые в этом браузере.' : 'Список пока пуст. Чтобы добавить ростер, нажмите «Сохранить» рядом с его названием.') + '</p>' +
       rows.join("") + '<div class="dialog-actions">' + linkBtn("new","Новый ростер","primary") + linkBtn("import","Импорт JSON") + '</div>');
   }
   function settings() {
