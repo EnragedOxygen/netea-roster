@@ -7,8 +7,10 @@
   const point = val => num(val) + " очк.";
   const signed = n => (n > 0 ? "+" : "") + point(n);
   const date = str => str.split("-").reverse().join(".");
-  const prefix = "netea.workshop.v1.roster.";
-  const activeKey = "netea.workshop.v1.active";
+  const prefix = "netea.workshop.v2.roster.";
+  const activeKey = "netea.workshop.v2.active";
+  const migratedKey = "netea.workshop.v2.imported";
+  const oldPrefix = "netea.workshop.v1.roster.";
   const library = new Map();
   const dialog = $("dialog");
   const defaultSlug = "space-marine-codex-astartes";
@@ -44,20 +46,47 @@
     clearSharedLink();
     notice("Ростер сохранён в «Мои ростеры»");
   }
-  function readLibrary() {
+  function readRecords(keyPrefix) {
+    const records = new Map();
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(keyPrefix)) continue;
+      try {
+        const item = JSON.parse(localStorage.getItem(key));
+        Roster.decode(item);
+        if (item.id === key.slice(keyPrefix.length)) records.set(item.id, item);
+      } catch { storageWarning("Не удалось прочитать один из сохранённых ростеров. Его запись сохранена в браузере."); }
+    }
+    return records;
+  }
+  function importOldLibrary() {
+    if (localStorage.getItem(migratedKey)) return;
+    for (const item of readRecords(oldPrefix).values()) {
+      // Older tabs saved this untouched starter whenever the last roster disappeared.
+      if (item.army === defaultSlug && item.title === "Новый ростер" &&
+          item.budget === 3000 && item.entries.length === 0) continue;
+      library.set(item.id, item);
+    }
+    for (const [id, item] of library) {
+      if (localStorage.getItem(prefix + id) === null)
+        localStorage.setItem(prefix + id, JSON.stringify(item));
+    }
+    const last = localStorage.getItem("netea.workshop.v1.active");
+    if (!localStorage.getItem(activeKey) && library.has(last)) localStorage.setItem(activeKey, last);
+    localStorage.setItem(migratedKey, "1");
+  }
+  async function readLibrary() {
     let active;
     try {
-      active = localStorage.getItem(activeKey);
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key?.startsWith(prefix)) continue;
-        try {
-          const item = JSON.parse(localStorage.getItem(key));
-          Roster.decode(item);
-          if (item.id === key.slice(prefix.length)) library.set(item.id, item);
-        } catch { storageWarning("Не удалось прочитать один из сохранённых ростеров. Его запись сохранена в браузере."); }
+      if (!localStorage.getItem(migratedKey)) {
+        if (navigator.locks) await navigator.locks.request(migratedKey, importOldLibrary);
+        else importOldLibrary();
       }
-    } catch { storageWarning("Хранилище браузера недоступно. Используйте экспорт и импорт JSON."); }
+      library.clear();
+    } catch { storageWarning("Не удалось перенести все сохранения. Для резервной копии используйте экспорт JSON."); }
+    try {
+      for (const [id, item] of readRecords(prefix)) library.set(id, item);
+      active = localStorage.getItem(activeKey);
+    } catch { storageWarning("Не удалось прочитать сохранения в этом браузере."); }
     return library.get(active) || [...library.values()].sort((a,b) => b.updated - a.updated)[0];
   }
   function switchTo(next, fromLink = false) {
@@ -286,7 +315,7 @@
 
   document.addEventListener("click", async event => {
     const button = event.target.closest("[data-act]");
-    if (!button) return;
+    if (!button || !raw) return;
     const {act, id, opt} = button.dataset;
     if (act === "close" || act === "builder") close();
     if (act === "armies" || act === "new") armies(act === "new");
@@ -327,7 +356,11 @@
         linkBtn("library","Отмена") + '<button class="secondary danger" data-act="confirmed" data-id="' + esc(id) + '">Удалить ростер</button></div>');
     }
     if (act === "confirmed") {
-      try { localStorage.removeItem(prefix + id); }
+      try {
+        if (!localStorage.getItem(migratedKey)) localStorage.removeItem(oldPrefix + id);
+        localStorage.removeItem(prefix + id);
+        if (localStorage.getItem(activeKey) === id) localStorage.removeItem(activeKey);
+      }
       catch { storageWarning("Не удалось удалить сохранение из хранилища браузера."); close(); return; }
       library.delete(id);
       if (raw.id === id) switchTo(library.values().next().value || Roster.create(defaultSlug));
@@ -387,27 +420,45 @@
   dialog.addEventListener("cancel", () => { modal = ""; editing = ""; });
   window.addEventListener("beforeprint", printRoster);
   window.addEventListener("storage", e => {
-    if (!e.key?.startsWith(prefix)) return;
+    if (!raw || !e.key?.startsWith(prefix)) return;
     const id = e.key.slice(prefix.length);
-    if (!e.newValue) {
+    const wasLibrary = modal === "library";
+    let value;
+    try { value = localStorage.getItem(e.key); } catch { return; }
+    if (value === null) {
       library.delete(id);
-      if (id === raw.id && !hasEdits) switchTo(library.values().next().value || Roster.create(defaultSlug));
+      if (id === raw.id && !hasEdits) {
+        switchTo(library.values().next().value || Roster.create(defaultSlug));
+      }
     } else {
       try {
-        const newer = JSON.parse(e.newValue);
+        const newer = JSON.parse(value);
+        if (newer.id !== id) return;
         Roster.decode(newer); library.set(id, newer);
         if (id === raw.id && !hasEdits) { raw = structuredClone(newer); renderAll(); if (modal === "editor") editor(editing,true); }
       } catch { return; }
     }
-    if (modal === "library") showLibrary();
+    if (wasLibrary) showLibrary();
   });
   const missing = Object.keys(ARMY_INDEX).filter(slug => !ARMIES.has(slug));
   if (missing.length) {
     storageWarning("Каталог загрузился не полностью. Распакуйте все файлы конструктора в одну папку.");
     return;
   }
-  raw = structuredClone(readLibrary() || Roster.create(defaultSlug));
-  renderAll();
-  readShared();
-  window.addEventListener("hashchange", readShared);
+  // An older cached index can still load this script through its original URL.
+  if (!$("save-roster")) {
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "primary";
+    save.id = "save-roster";
+    save.dataset.act = "save";
+    save.textContent = "Сохранить";
+    document.querySelector('[data-act="settings"]').after(save);
+  }
+  readLibrary().then(saved => {
+    raw = structuredClone(saved || Roster.create(defaultSlug));
+    renderAll();
+    readShared();
+    window.addEventListener("hashchange", readShared);
+  });
 })();

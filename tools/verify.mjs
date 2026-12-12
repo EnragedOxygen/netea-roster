@@ -6,7 +6,8 @@ const dist = new URL("../docs/", import.meta.url);
 const context = createContext({});
 const html = readFileSync(new URL("index.html", dist), "utf8");
 for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-  if (file !== "app.js") runInContext(readFileSync(new URL(file, dist), "utf8"), context, {filename:file});
+  const src = new URL(file, dist);
+  if (!src.pathname.endsWith("/app.js")) runInContext(readFileSync(src, "utf8"), context, {filename:file});
 }
 const {ARMIES, ARMY_INDEX, Roster} = runInContext("({ARMIES, ARMY_INDEX, Roster})", context);
 assert.deepEqual([...ARMIES.keys()].sort(), Object.keys(ARMY_INDEX).sort());
