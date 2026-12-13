@@ -84,6 +84,11 @@ const Roster = (() => {
         counts[index] = qty;
       }
       const entry = {id: item.id, name: form.name, section: item.section, form, counts, messages: []};
+      for (const [field, limit] of [["customName",120],["description",1200]]) {
+        if (item[field] === undefined) continue;
+        if (typeof item[field] !== "string" || item[field].length > limit) throw new Error(t("Некорректная запись формации."));
+        if (item[field].trim()) entry[field] = item[field].trim();
+      }
       opts.forEach((opt,i)=>{ if (opt.legacyQuantity && !seen.has(i)) counts[i]=opt.legacyQuantity(entry); });
       roster.entries.push(entry);
       if (form.house || opts.some((o,i) => o.house && counts[i] > 0)) roster.houseRequired = true;
@@ -133,15 +138,16 @@ const Roster = (() => {
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
     for (const entry of roster.entries) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts]);
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.customName, entry.description]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
     roster.groups = [...groups.values()];
     return roster;
   }
-  function groupName(copies) {
-    return copies[0].name + (copies.length > 1 ? " ×" + copies.length : "");
+  function groupName(copies, custom = true) {
+    const entry = copies[0];
+    return (custom && entry.customName ? entry.customName + " (" + entry.name + ")" : entry.name) + (copies.length > 1 ? " ×" + copies.length : "");
   }
   function portable(raw, roster) {
     const copy = structuredClone(raw);
@@ -159,9 +165,9 @@ const Roster = (() => {
   function counted(parts) {
     return Object.entries(parts).filter(([, n]) => n > 0).map(([name, n]) => n + " × " + name).join(", ");
   }
-  function problems(roster) {
+  function problems(roster, custom = true) {
     return [...new Set([...roster.messages, ...roster.groups.flatMap((copies, i) =>
-      copies.flatMap(e => e.messages.map(m => (i + 1) + ". " + groupName(copies) + " — " + m)))])];
+      copies.flatMap(e => e.messages.map(m => (i + 1) + ". " + groupName(copies,custom) + " — " + m)))])];
   }
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];

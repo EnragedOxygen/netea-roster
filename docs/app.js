@@ -14,6 +14,25 @@
   const migratedKey = "netea.workshop.v2.imported";
   const oldPrefix = "netea.workshop.v1.roster.";
   const library = new Map();
+  const reportKey = "netea.workshop.reportOptions";
+  const reportOptions = {...RosterReport.defaults};
+  const reportFields = {
+    detail:["Подробность",{full:"Полный вид",minimal:"Краткий вид"}],
+    costs:["Стоимость",{all:"Все очки",root:"Только формации и итоги",none:"Без очков"}],
+    profiles:["Профили юнитов",{inline:"У формаций",summary:"Сводка в конце",none:"Скрыть"}],
+    rules:["Правила",{summary:"У формаций и сводка в конце",inline:"У формаций",none:"Скрыть"}],
+    custom:["Пользовательские названия",{both:"Имена и описания",names:"Только имена",none:"Скрыть"}]
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(reportKey) || "{}");
+    for (const key of Object.keys(reportOptions)) {
+      if (reportFields[key] ? Object.hasOwn(reportFields[key][1],saved[key]) : typeof saved[key] === "boolean") reportOptions[key]=saved[key];
+    }
+  } catch { /* Defaults also work offline and with restricted storage. */ }
+  let reportFormat="html";
+  const reportStyle=document.createElement("style");
+  reportStyle.textContent=RosterReport.css;
+  document.head.append(reportStyle);
   const dialog = $("dialog");
   const defaultSlug = "space-marine-codex-astartes";
   const existingBanner = {
@@ -386,6 +405,9 @@
     const body = '<p class="dialog-intro">' + esc(Roster.composition(e, roster)) + '</p><p class="subtle">' + t("Базовая стоимость · ") + point(e.form.cost) + '</p>' +
       (e.form.note ? '<p class="subtle">' + esc(catalogueText(e.form.note)) + '</p>' : '') + warningList(e.messages, true) +
       (opts.length ? '<h3 class="group-head">' + t("Состав и улучшения") + '</h3>' + rows : '') +
+      '<details class="formation-notes"><summary>'+t("Имя и описание формации")+'</summary>'+
+      '<label class="field">'+t("Название формации")+'<input data-entry-field="customName" maxlength="120" value="'+esc(e.customName || "")+'"></label>'+
+      '<label class="field">'+t("Описание формации")+'<textarea data-entry-field="description" maxlength="1200">'+esc(e.description || "")+'</textarea></label></details>'+
       '<div class="details-foot"><strong>' + t("Стоимость · ") + point(e.total) + '</strong>' + linkBtn("close",t("Готово"),"primary") +
       '</div><div class="dialog-actions">' + linkBtn("duplicate",t("Дублировать формацию")) + linkBtn("remove",t("Убрать из ростера"),"text-btn danger") + '</div>';
     editing = id;
@@ -414,15 +436,34 @@
   }
   function exportPanel() {
     const shareable = /^https?:$/.test(location.protocol) && !["127.0.0.1","localhost","[::1]"].includes(location.hostname);
-    open("export", t("Экспорт ростера"), '<textarea readonly class="export-copy" id="export-text" aria-label="' + t("Текст ростера") + '"></textarea>' +
-      '<div class="dialog-actions">' + linkBtn("json", t("Скачать JSON"), "primary") + linkBtn("txt",t("Скачать текст")) +
-      linkBtn("copy",t("Копировать текст")) + (shareable ? linkBtn("share",t("Ссылка на ростер")) : "") + '</div>');
-    $("export-text").value = Roster.format(raw, roster);
+    const select=(key,label,values,current)=>'<label class="field">'+t(label)+'<select data-report="'+key+'">'+
+      Object.entries(values).map(([v,name])=>'<option value="'+v+'"'+(v===current?' selected':'')+'>'+t(name)+'</option>').join("")+'</select></label>';
+    open("export", t("Экспорт ростера"),select("format","Формат",{html:"HTML",txt:"Обычный текст",md:"Markdown",bbcode:"BBCode"},reportFormat)+
+      '<details class="report-settings"><summary>'+t("Настройки документа")+'</summary><div class="report-grid">'+
+      Object.entries(reportFields).map(([key,[label,values]])=>select(key,label,values,reportOptions[key])).join("")+'</div>'+
+      [["references","Ссылки на источники"],["indent","Отступы"]].map(([key,label])=>'<label class="house-check"><input type="checkbox" data-report="'+key+'"'+
+        (reportOptions[key]?' checked':'')+'>'+t(label)+'</label>').join("")+'</details>'+
+      '<div id="report-preview" class="report-preview" role="region" aria-label="'+t("Предпросмотр")+'"></div>'+
+      '<textarea readonly class="export-copy" id="export-text" aria-label="'+t("Текст ростера")+'"></textarea>'+
+      '<div class="dialog-actions">'+linkBtn("report-download",t("Скачать документ"),"primary")+linkBtn("pdf",t("Скачать PDF"))+
+      linkBtn("report-print",t("Печать"))+linkBtn("copy",t("Копировать текст"))+'</div>'+
+      '<div class="dialog-actions">'+linkBtn("json",t("Скачать JSON"))+(shareable?linkBtn("share",t("Ссылка на ростер")):"")+'</div>');
+    renderReportPreview();
+  }
+  function renderReportPreview() {
+    const blocks=RosterReport.build(raw,roster,reportOptions);
+    const formatted=reportFormat==="html";
+    $("report-preview").hidden=!formatted;
+    $("report-preview").innerHTML=formatted ? RosterReport.html(blocks,reportOptions) : "";
+    $("export-text").hidden=formatted;
+    $("export-text").value=RosterReport.text(blocks,reportOptions,reportFormat);
+    dialog.querySelector('[data-act="report-download"]').textContent=t("Скачать")+" "+({html:"HTML",md:"Markdown",txt:"TXT",bbcode:"BBCode"}[reportFormat]);
   }
   function shareUrl() {
     // Keep form and option names so catalogue reordering does not alter a shared list.
     const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget, ...(roster.houseRules ? {houseRules:true} : {}),
       entries:roster.entries.map(entry => ({section:entry.section, name:entry.name,
+        ...(entry.customName ? {customName:entry.customName} : {}), ...(entry.description ? {description:entry.description} : {}),
         choices:Roster.options(entry.form).flatMap((opt, i) =>
           !opt.legacyQuantity && entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -445,15 +486,15 @@
       notice(t("Ростер из ссылки открыт"));
     } catch { storageWarning("Не удалось прочитать ссылку на ростер. Попробуйте импортировать файл JSON."); }
   }
-  function download(ext) {
-    const json = ext === "json";
-    const text = json ? JSON.stringify(Roster.portable(raw,roster), null, 2) : Roster.format(raw, roster);
-    const url = URL.createObjectURL(new Blob([text], {type:json ? "application/json" : "text/plain;charset=utf-8"}));
+  function download(blob,ext,name) {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url; link.download = (rosterName(raw).replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_") || "NetEA") + "." + ext;
+    link.href = url; link.download = (name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_") || "NetEA") + "." + ext;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  function printRoster() { $("printout").textContent = Roster.format(raw, roster); }
+  function printRoster() {
+    if (roster && $("missions-view").hidden) $("printout").innerHTML=RosterReport.html(RosterReport.build(raw,roster,reportOptions),reportOptions);
+  }
 
   document.addEventListener("click", async event => {
     const button = event.target.closest("[data-act]");
@@ -525,8 +566,21 @@
       if (raw.id === id) switchTo(library.values().next().value || Roster.create(defaultSlug));
       showLibrary();
     }
-    if (act === "export") exportPanel();
-    if (act === "json" || act === "txt") download(act);
+    if (act === "export" || act === "print") exportPanel();
+    if (act === "json") download(new Blob([JSON.stringify(Roster.portable(raw,roster),null,2)],{type:"application/json"}),"json",rosterName(raw));
+    if (act === "report-download" || act === "pdf") {
+      const blocks=RosterReport.build(raw,roster,reportOptions), name=rosterName(raw);
+      if (act==="pdf") {
+        button.disabled=true;
+        try { download(await RosterReport.pdf(blocks,reportOptions),"pdf",name); }
+        catch { notice(t("Не удалось создать PDF. Можно сохранить его через «Печать».")); }
+        finally { button.disabled=false; }
+      } else {
+        const html=reportFormat==="html";
+        const body=html ? RosterReport.documentHtml(blocks,reportOptions) : $("export-text").value;
+        download(new Blob([body],{type:html?"text/html;charset=utf-8":"text/plain;charset=utf-8"}),reportFormat==="bbcode"?"txt":reportFormat,name);
+      }
+    }
     if (act === "share") {
       open("share",t("Ссылка на ростер"),'<p class="subtle">' + t("Игрок с доступом к сайту откроет копию текущего состава.") + '</p><textarea id="share-url" class="export-copy" aria-label="' + t("Ссылка на ростер") + '" readonly></textarea>' +
         '<div class="dialog-actions">' + linkBtn("copy-link",t("Копировать ссылку"),"primary") + '</div>');
@@ -538,17 +592,30 @@
       catch { $("share-url").focus(); $("share-url").select(); document.execCommand("copy"); }
     }
     if (act === "copy") {
-      try { await navigator.clipboard.writeText(Roster.format(raw, roster)); notice(t("Ростер скопирован")); }
-      catch { $("export-text").focus(); $("export-text").select(); document.execCommand("copy"); }
+      try { await navigator.clipboard.writeText($("export-text").value); notice(t("Ростер скопирован")); }
+      catch { const el=$("export-text"); el.hidden=false; el.focus(); el.select(); document.execCommand("copy"); el.hidden=reportFormat==="html"; }
     }
     if (act === "import") { $("import-file").value = ""; $("import-file").click(); }
-    if (act === "print") { printRoster(); window.print(); }
+    if (act === "report-print") { window.print(); }
   });
   document.addEventListener("input", e => {
+    if (e.target.dataset.entryField && editing) {
+      const item=raw.entries.find(entry=>entry.id===editing);
+      if (item) { item[e.target.dataset.entryField]=e.target.value; draftChanged(); }
+    }
     if (e.target.id === "army-search") filterArmies(e.target.value);
     if (e.target.id === "form-search") { search = e.target.value.trim().toLowerCase(); renderCatalogue(); }
   });
   document.addEventListener("change", async e => {
+    if (e.target.dataset.report) {
+      const key=e.target.dataset.report;
+      if (key==="format") reportFormat=e.target.value;
+      else {
+        reportOptions[key]=e.target.type==="checkbox"?e.target.checked:e.target.value;
+        try { localStorage.setItem(reportKey,JSON.stringify(reportOptions)); } catch {}
+      }
+      renderReportPreview();
+    }
     if (e.target.id === "section-filter") { sectionFilter = e.target.value; renderCatalogue(); }
     if (e.target.dataset.act === "mount") {
       if (e.target.value !== "") setQty(Number(e.target.value), 1);

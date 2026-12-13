@@ -12,7 +12,7 @@ function registerReferenceResolver(slug, resolve, describe) {
 const RosterReference = (() => {
   const {t} = I18n;
   const profilesByArmy = new Map();
-  function collect(roster) {
+  function collect(roster, entries = roster.entries) {
     const army = REFERENCE_DATA.armies[roster.army];
     if (!profilesByArmy.has(roster.army)) {
       const profiles = army.profiles.map(index => REFERENCE_DATA.profiles[index]);
@@ -27,7 +27,7 @@ const RosterReference = (() => {
       groups.set(name, (groups.get(name) || 0) + 1);
     }
     const resolve = referenceResolvers.get(roster.army);
-    for (const entry of roster.entries) {
+    for (const entry of entries) {
       const result = (entry.form.reference || resolve)(entry, roster);
       addGroup(entry.name, result.initiative);
       for (const group of result.additionalInitiative || []) addGroup(group.name, group.initiative);

@@ -19,6 +19,17 @@ const I18n = (() => {
   }
 
   const english = {
+    "Подробность":"Output detail", "Полный вид":"Full", "Краткий вид":"Minimal",
+    "Стоимость":"Points", "Все очки":"All points", "Только формации и итоги":"Formation points and totals", "Без очков":"No points",
+    "У формаций":"Inline", "Сводка в конце":"Summary", "Скрыть":"Hide", "Правила":"Rules",
+    "У формаций и сводка в конце":"Inline and summary", "Пользовательские названия":"Custom names",
+    "Имена и описания":"Names and descriptions", "Только имена":"Names only", "Ссылки на источники":"Source references",
+    "Отступы":"Indent output", "Формат":"Format", "Обычный текст":"Plain text", "Настройки документа":"Document options",
+    "Предпросмотр":"Preview", "Скачать документ":"Download document", "Скачать PDF":"Download PDF", "Скачать":"Download",
+    "Не удалось создать PDF. Можно сохранить его через «Печать».":"PDF generation failed. You can save a PDF from the Print dialog.",
+    "Название формации":"Formation name", "Описание формации":"Formation description", "Имя и описание формации":"Custom name and description",
+    "Источники":"Sources", "Спецправила листа":"Army special rules", "Возможные профили":"Possible profiles",
+    "За одну формацию":"Per formation", "Корректировка стоимости":"Points adjustment", "Превышен лимит ростера.":"Roster exceeds the points limit.",
     "Хоумрулс для официального листа": "Enable house rules for an official list",
     "Хоумрулс": "House rules",
     "Хоумрульные армейские листы": "House-rule army lists",
