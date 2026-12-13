@@ -11,6 +11,7 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     directoryUrl.hash = "workspace";
     const entryUrl = new URL(directoryUrl);
     entryUrl.pathname += "index.html";
+    entryUrl.searchParams.set("preview","squirrel");
     const crawler = await browser.newPage({javaScriptEnabled:false, locale:"ru-RU", userAgent:"TelegramBot (like TwitterBot)"});
     const response = await crawler.goto(entryUrl.href);
     assert.equal(response.status(), 200);
@@ -22,6 +23,21 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     for (const [field, expected] of [["title", previewTitle], ["description", description]]) {
       assert.equal(await crawler.locator('meta[property="og:'+field+'"]').getAttribute("content"), expected);
       assert.equal(await crawler.locator('meta[name="twitter:'+field+'"]').getAttribute("content"), expected);
+    }
+    const imageUrl = await crawler.locator('meta[property="og:image"]').getAttribute("content");
+    assert.equal(imageUrl, "https://enragedoxygen.github.io/netea-roster/assets/squirrel-logo.png");
+    assert.equal(await crawler.locator('meta[name="twitter:image"]').getAttribute("content"), imageUrl);
+    const logo = new URL("assets/squirrel-logo.png", entryUrl);
+    for (const agent of ["TelegramBot (like TwitterBot)", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"]) {
+      const image = await crawler.request.get(logo.href, {headers:{"User-Agent":agent}});
+      assert.equal(image.status(), 200);
+      assert.equal(image.headers()["content-type"].split(";")[0], "image/png");
+      const bytes = await image.body();
+      assert.equal(bytes.subarray(0,8).toString("hex"), "89504e470d0a1a0a");
+      for (const [dimension, offset] of [["width",16],["height",20]]) {
+        const declared = await crawler.locator('meta[property="og:image:'+dimension+'"]').getAttribute("content");
+        assert.equal(bytes.readUInt32BE(offset), Number(declared));
+      }
     }
     await crawler.close();
     for (const [locale, expected] of [["ru-KZ", "ru"], ["en-GB", "en"], ["de-DE", "en"]]) {

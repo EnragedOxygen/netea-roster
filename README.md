@@ -1,8 +1,8 @@
 # Wargames Siberia · Конструктор ростеров Epic Armageddon
 
-[Открыть конструктор на GitHub Pages](https://enragedoxygen.github.io/netea-roster/index.html)
+[Открыть конструктор на GitHub Pages](https://enragedoxygen.github.io/netea-roster/index.html?preview=squirrel)
 
-Во вкладке [Missions](https://enragedoxygen.github.io/netea-roster/index.html?view=missions) доступны турнирная миссия NetEA (§6.1) и шесть миссий группы со схемами расстановки. Кнопка случайного выбора использует открытый набор.
+Во вкладке [Missions](https://enragedoxygen.github.io/netea-roster/index.html?view=missions&preview=squirrel) доступны турнирная миссия NetEA (§6.1) и шесть миссий группы со схемами расстановки. Кнопка случайного выбора использует открытый набор.
 
 Откройте `docs/index.html` в браузере. Для передачи группе упакуйте содержимое `docs` целиком. Получателю достаточно распаковать архив и открыть `index.html`. Сервер и установка зависимостей для игры не нужны.
 
