@@ -2,13 +2,15 @@
 
 const referenceResolvers = new Map();
 function registerReferenceResolver(slug, resolve, describe) {
-  if (referenceResolvers.has(slug)) throw new Error("Повтор привязок профилей: " + slug);
+  const {t} = I18n;
+  if (referenceResolvers.has(slug)) throw new Error(t("Повтор привязок профилей: ") + slug);
   referenceResolvers.set(slug, resolve);
   ARMIES.get(slug).composition = describe || ((entry, roster) =>
-    Roster.counted(resolve(entry, roster).parts) || "Состав не выбран");
+    Roster.counted(resolve(entry, roster).parts) || t("Состав не выбран"));
 }
 
 const RosterReference = (() => {
+  const {t} = I18n;
   const profilesByArmy = new Map();
   function collect(roster) {
     const army = REFERENCE_DATA.armies[roster.army];
@@ -35,7 +37,7 @@ const RosterReference = (() => {
     function cards(names) {
       return [...names].map(name => {
         const profile = profiles.get(name);
-        if (!profile) throw new Error("Отсутствует профиль " + roster.army + " / " + name);
+        if (!profile) throw new Error(t("Отсутствует профиль ") + roster.army + " / " + name);
         return profile;
       });
     }
@@ -71,27 +73,27 @@ const RosterReference = (() => {
       return '<article class="ref-card"><div class="ref-unit-title" lang="en" translate="no"><h4>' + name + '</h4><span>' +
         esc(p.type) + '</span></div><dl class="ref-stats" lang="en" translate="no">' +
         stats + '</dl>' + (p.abilities.length ? '<p class="ref-traits" lang="en" translate="no">' + p.abilities.map(esc).join(" · ") + '</p>' : "") +
-        (weapons || notes ? details("card-" + p.name, weapons ? "Вооружение и особенности" : "Особенности", weapons + notes) : "") + '</article>';
+        (weapons || notes ? details("card-" + p.name, weapons ? t("Вооружение и особенности") : t("Особенности"), weapons + notes) : "") + '</article>';
     }
     const groups = [...data.initiative].sort(([a],[b]) => a.localeCompare(b, "en")).map(([rating, names]) =>
-      '<div class="ref-group"><dt>' + esc(rating === "—" ? "Без активации" : rating) + '</dt><dd>' +
+      '<div class="ref-group"><dt>' + esc(rating === "—" ? t("Без активации") : rating) + '</dt><dd>' +
       [...names].map(([name,n]) => esc(name) + (n > 1 ? ' × ' + n : "")).join(", ") + '</dd></div>').join("");
     const source = ARMY_INDEX[roster.army].url;
     const rules = data.army.rules.map(id => {
       const rule = REFERENCE_DATA.rules[id];
       return details("rule-" + id, '<span lang="en" translate="no">' + esc(rule.name) + '</span>', original(rule.body) +
-        '<a href="' + esc(source + "#" + id) + '" target="_blank" rel="noopener">Полное правило NetEA</a>', "ref-rule");
+        '<a href="' + esc(source + "#" + id) + '" target="_blank" rel="noopener">' + t("Полное правило NetEA") + '</a>', "ref-rule");
     }).join("");
-    const selections = roster.entries.length ? '<section><h3>Инициатива формаций</h3><dl class="ref-groups">' +
+    const selections = roster.entries.length ? '<section><h3>' + t("Инициатива формаций") + '</h3><dl class="ref-groups">' +
       groups + '</dl>' + original(data.army.initiativeText) + '</section>' +
-      (data.units.length ? '<section><h3>Профили юнитов</h3>' + data.units.map(card).join("") + '</section>' : "") +
-      (data.optional.length ? details("optional", "Возможные профили · " + data.optional.length,
-        '<p class="subtle">Зависят от выбора комплектации, транспорта или призыва.</p>' + data.optional.map(card).join(""), "ref-section") : "") :
-      '<p class="ref-empty">Добавьте формацию, чтобы увидеть её инициативу и профили юнитов.</p>';
-    container.innerHTML = '<div class="ref-meta"><span>Стратегия армии <b>' + data.army.strategy + '</b></span>' +
+      (data.units.length ? '<section><h3>' + t("Профили юнитов") + '</h3>' + data.units.map(card).join("") + '</section>' : "") +
+      (data.optional.length ? details("optional", t("Возможные профили · ") + data.optional.length,
+        '<p class="subtle">' + t("Зависят от выбора комплектации, транспорта или призыва.") + '</p>' + data.optional.map(card).join(""), "ref-section") : "") :
+      '<p class="ref-empty">' + t("Добавьте формацию, чтобы увидеть её инициативу и профили юнитов.") + '</p>';
+    container.innerHTML = '<div class="ref-meta"><span>' + t("Стратегия армии ") + '<b>' + data.army.strategy + '</b></span>' +
       '<a href="' + esc(data.army.pdf) +
-      '" target="_blank" rel="noopener">Армейский лист PDF</a></div>' + selections +
-      details("rules", "Спецправила листа · " + data.army.rules.length, original(data.army.ruleIntro) + rules, "ref-section");
+      '" target="_blank" rel="noopener">' + t("Армейский лист PDF") + '</a></div>' + selections +
+      details("rules", t("Спецправила листа · ") + data.army.rules.length, original(data.army.ruleIntro) + rules, "ref-section");
     // Cross-references in source passages are relative to the official army page.
     for (const link of container.querySelectorAll(".ref-original a[href]")) {
       link.href = new URL(link.getAttribute("href"), source).href;

@@ -75,7 +75,7 @@ async function checkGroupedFormations(page) {
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
   try {
-    const context = await browser.newContext();
+    const context = await browser.newContext({locale:"ru-RU"});
     const legacy = await context.newPage();
     // Same origin, without starting the builder or running its migration yet.
     await legacy.goto(new URL("style.css", url).href);

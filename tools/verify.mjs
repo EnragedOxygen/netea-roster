@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {runInContext, createContext} from "node:vm";
 
 const dist = new URL("../docs/", import.meta.url);
-const context = createContext({});
+const context = createContext({navigator:{language:"ru-RU"}});
 const html = readFileSync(new URL("index.html", dist), "utf8");
 for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   const src = new URL(file, dist);
@@ -123,4 +123,26 @@ assert.ok(!replaced.units.some(p => p.name === "Wraithblade"));
 const tactical = build(codex,[["Tactical"]]).memo;
 assert.ok(tactical.optional.some(p => p.name === "Rhino"));
 assert.ok(!tactical.units.some(p => p.name === "Rhino"));
-console.log("Verified " + ARMIES.size + " armies, " + positions + " catalogue entries, roster references, and boundary cases.");
+const catalogueText = runInContext('I18n.select("en"); catalogueText', context);
+for (const [slug, army] of ARMIES) {
+  for (const section of army.sections) {
+    for (const form of section.forms) {
+      const base = Roster.create(slug);
+      const entry = Roster.add(base, section.name, form);
+      const copy = JSON.stringify(base);
+      const labels = [section.name, section.note, form.name, form.units, form.note,
+        ...Roster.options(form).flatMap(option => [option.name, option.note, option.group])];
+      for (const label of labels.filter(Boolean))
+        assert.doesNotMatch(catalogueText(label), /[А-Яа-яЁё]/u, slug + " / " + label);
+      assert.doesNotMatch(Roster.format(base, Roster.decode(base)), /[А-Яа-яЁё]/u);
+      assert.equal(JSON.stringify(base), copy);
+      for (const choice of entry.choices) {
+        const qty = choice[1];
+        choice[1] = qty ? 0 : 1;
+        assert.doesNotMatch(Roster.format(base, Roster.decode(base)), /[А-Яа-яЁё]/u, slug + " / " + choice[0]);
+        choice[1] = qty;
+      }
+    }
+  }
+}
+console.log("Verified " + ARMIES.size + " armies, " + positions + " catalogue entries, roster references, English catalogue text, and boundary cases.");

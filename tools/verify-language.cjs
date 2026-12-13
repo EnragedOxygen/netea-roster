@@ -1,0 +1,62 @@
+const assert = require("node:assert/strict");
+const {chromium} = require("playwright");
+
+const url = process.argv[2] || "http://127.0.0.1:8000/";
+
+(async () => {
+  const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
+  try {
+    for (const [locale, expected] of [["ru-KZ", "ru"], ["en-GB", "en"], ["de-DE", "en"]]) {
+      const page = await browser.newPage({locale});
+      await page.goto(url);
+      await page.locator(".score-number").waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), expected);
+      assert.equal(await page.locator('[aria-pressed="true"]').getAttribute("data-language"), expected);
+      assert.equal(await page.locator("#save-roster").innerText(), expected === "ru" ? "Сохранить" : "Save");
+      await page.close();
+    }
+
+    const page = await browser.newPage({locale:"en-US"});
+    await page.goto(url);
+    await page.getByRole("button", {name:"Add Tactical", exact:true}).click();
+    await page.getByRole("button", {name:"Add Additional Land Raider", exact:true}).click();
+    await page.getByRole("button", {name:"Done", exact:true}).click();
+    await page.getByRole("button", {name:"Settings", exact:true}).click();
+    const title = "Зелёная волна <&>";
+    await page.getByLabel("Roster name").fill(title);
+    await page.getByLabel("Points limit").fill("200");
+    await page.getByRole("button", {name:"Apply", exact:true}).click();
+    assert.match(await page.locator("#checks").textContent(), /Roster exceeds the limit by \d+ pts/);
+    await page.locator("#form-search").fill("Tactical");
+    await page.getByRole("button", {name:"Collapse", exact:true}).click();
+    const originals = () => page.locator(".ref-original").allTextContents();
+    const rules = await originals();
+    assert.ok(rules.length);
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({width, height:800});
+      const switcher = await page.locator(".language-switch").boundingBox();
+      assert.ok(switcher.x > width / 2 && switcher.x + switcher.width <= width && switcher.y < 35);
+    }
+    await page.getByRole("button", {name:"Русский", exact:true}).click();
+    assert.equal(await page.locator("html").getAttribute("lang"), "ru");
+    assert.equal(await page.locator(".sheet-top h2").innerText(), title);
+    assert.equal(await page.locator("#form-search").inputValue(), "Tactical");
+    assert.equal(await page.locator("#roster-content").isHidden(), true);
+    assert.equal(await page.locator('[data-act="toggle-roster"]').innerText(), "Развернуть");
+    assert.match(await page.locator("#checks").textContent(), /Ростер превышает лимит на \d+ очк/);
+    assert.deepEqual(await originals(), rules);
+    await page.getByRole("button", {name:"Мои ростеры", exact:true}).click();
+    assert.equal(await page.locator(".library-open").count(), 0);
+    await page.getByRole("button", {name:"Закрыть", exact:true}).click();
+    await page.locator("#save-roster").click();
+    await page.reload();
+    await page.locator(".score-number").waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "ru");
+    await page.getByRole("button", {name:"English", exact:true}).click();
+    assert.ok(await page.locator("#save-roster").isDisabled());
+    await page.getByRole("button", {name:"Export", exact:true}).click();
+    const exported = await page.getByLabel("Roster text").inputValue();
+    assert.ok(exported.startsWith(title + "\n") && exported.includes("350 / 200 pts"));
+    console.log("Verified automatic and manual languages, persistence, original rules, draft, export and mobile switcher.");
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

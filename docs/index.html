@@ -4,45 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172125">
-  <meta name="description" content="Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.">
-  <title>Конструктор ростеров · NetEA</title>
+  <meta data-i18n name="description" content="Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.">
+  <title data-i18n>Конструктор ростеров · NetEA</title>
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="stylesheet" href="style.css?v=library-previews">
+  <link rel="stylesheet" href="style.css?v=languages">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
-    <a class="brand" href="#workspace" aria-label="NetEA, конструктор"><img src="favicon.ico" width="32" height="32" alt=""><strong>NetEA</strong><span>EPIC<br>ARMAGEDDON</span></a>
-    <nav aria-label="Навигация"><button class="nav-active" data-act="builder">Конструктор</button><button data-act="library">Мои ростеры</button></nav>
-    <a class="top-source" href="https://tp.net-armageddon.org/" target="_blank" rel="noopener">Tournament Pack <span aria-hidden="true">↗</span></a>
+    <a data-i18n class="brand" href="#workspace" aria-label="NetEA, конструктор"><img src="favicon.ico" width="32" height="32" alt=""><strong>NetEA</strong><span>EPIC<br>ARMAGEDDON</span></a>
+    <nav data-i18n aria-label="Навигация"><button data-i18n class="nav-active" data-act="builder">Конструктор</button><button data-i18n data-act="library">Мои ростеры</button></nav>
+    <div class="top-tools"><a class="top-source" href="https://tp.net-armageddon.org/" target="_blank" rel="noopener">Tournament Pack <span aria-hidden="true">↗</span></a>
+      <div data-i18n class="language-switch" role="group" aria-label="Язык интерфейса">
+        <button type="button" data-language="ru" lang="ru" aria-label="Русский">RU</button>
+        <button type="button" data-language="en" lang="en" aria-label="English">EN</button>
+      </div>
+    </div>
   </div></header>
   <main id="workspace">
-    <section class="banner" aria-label="Выбранная армия"><div class="banner-body">
+    <section data-i18n class="banner" aria-label="Выбранная армия"><div class="banner-body">
       <div class="eyebrow"><i></i><span id="faction"></span></div>
       <h1 id="army-name">Epic Armageddon</h1>
-      <div class="banner-actions"><button class="switch" data-act="armies">Сменить армию <span aria-hidden="true">⌄</span></button>
-      <a id="army-source" target="_blank" rel="noopener">Армейский лист <span aria-hidden="true">↗</span></a></div>
+      <div class="banner-actions"><button data-i18n class="switch" data-act="armies">Сменить армию <span aria-hidden="true">⌄</span></button>
+      <a data-i18n id="army-source" target="_blank" rel="noopener">Армейский лист <span aria-hidden="true">↗</span></a></div>
     </div></section>
     <div id="storage-warning" class="warning" role="status" hidden></div>
     <div class="work-grid">
-      <section class="catalog panel"><div class="section-heading"><span class="section-symbol" aria-hidden="true">▦</span><h2>Каталог формаций</h2></div>
-        <div class="filters"><label class="search"><i aria-hidden="true"></i><input id="form-search" type="search" aria-label="Найти формацию" placeholder="Найти формацию…"></label>
-        <div class="select-wrap"><select id="section-filter" aria-label="Раздел формаций"></select></div></div>
+      <section class="catalog panel"><div class="section-heading"><span class="section-symbol" aria-hidden="true">▦</span><h2 data-i18n>Каталог формаций</h2></div>
+        <div class="filters"><label class="search"><i aria-hidden="true"></i><input data-i18n id="form-search" type="search" aria-label="Найти формацию" placeholder="Найти формацию…"></label>
+        <div class="select-wrap"><select data-i18n id="section-filter" aria-label="Раздел формаций"></select></div></div>
         <div id="forms"></div>
       </section>
       <div class="roster-column">
-      <section class="sheet panel" aria-label="Текущий ростер">
+      <section data-i18n class="sheet panel" aria-label="Текущий ростер">
         <div class="sheet-top"><div class="section-heading"><span class="section-symbol sheet-symbol" aria-hidden="true">≡</span><h2></h2></div>
-          <div class="sheet-controls"><button type="button" class="text-btn" data-act="toggle-roster" aria-expanded="true" aria-controls="roster-content">Свернуть</button>
-            <button class="text-btn" data-act="settings" title="Изменить название и лимит">Настроить</button>
-            <button type="button" class="primary" data-act="save" id="save-roster">Сохранить</button></div></div>
+          <div class="sheet-controls"><button data-i18n type="button" class="text-btn" data-act="toggle-roster" aria-expanded="true" aria-controls="roster-content">Свернуть</button>
+            <button data-i18n class="text-btn" data-act="settings" title="Изменить название и лимит">Настроить</button>
+            <button data-i18n type="button" class="primary" data-act="save" id="save-roster">Сохранить</button></div></div>
         <div id="score"></div>
         <div id="roster-content">
           <div id="checks"></div><div id="roster-list"></div>
-          <div class="sheet-actions"><button class="secondary" data-act="export">Экспорт</button><button class="secondary" data-act="print">Печать</button></div>
+          <div class="sheet-actions"><button data-i18n class="secondary" data-act="export">Экспорт</button><button data-i18n class="secondary" data-act="print">Печать</button></div>
         </div>
       </section>
       <details class="reference panel" id="reference" open>
-        <summary><h2>Памятка по ростеру</h2></summary>
+        <summary><h2 data-i18n>Памятка по ростеру</h2></summary>
         <div id="reference-body"></div>
       </details>
       </div>
@@ -50,23 +55,25 @@
     <footer><span>NetEA · Epic Armageddon</span><span id="edition"></span></footer>
   </main>
   <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon close" data-act="close" aria-label="Закрыть">×</button></div>
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button data-i18n class="icon close" data-act="close" aria-label="Закрыть">×</button></div>
     <div id="dialog-body"></div>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="printout"></div>
-  <noscript>Для расчёта стоимости включите JavaScript в браузере.</noscript>
+  <noscript><span lang="ru">Для расчёта стоимости включите JavaScript в браузере.</span> <span lang="en">Enable JavaScript to calculate roster points.</span></noscript>
+  <script src="i18n.js"></script>
+  <script src="catalog-en.js"></script>
   <script src="catalog.js"></script>
-  <script src="engine.js?v=grouped-composition"></script>
+  <script src="engine.js?v=languages"></script>
   <script src="imperium-data.js"></script>
   <script src="chaos-data.js?v=grouped-composition"></script>
   <script src="xenos-data.js?v=grouped-composition"></script>
   <script src="reference-data.js?v=netea-original"></script>
-  <script src="reference.js?v=grouped-composition"></script>
+  <script src="reference.js?v=languages"></script>
   <script src="reference-imperium.js?v=grouped-composition"></script>
   <script src="reference-chaos.js"></script>
   <script src="reference-xenos.js?v=grouped-composition"></script>
-  <script src="app.js?v=library-previews"></script>
+  <script src="app.js?v=languages"></script>
 </body>
 </html>

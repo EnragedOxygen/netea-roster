@@ -33,7 +33,7 @@ async function checkBanner(page, slug) {
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({locale:"ru-RU"});
     await page.goto(url);
     await checkBanner(page, "space-marine-codex-astartes");
     const chooser = page.locator('[data-act="armies"]');
