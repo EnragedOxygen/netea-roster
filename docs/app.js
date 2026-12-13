@@ -130,6 +130,10 @@
   function bannerFile(slug) {
     return existingBanner[slug] || "armies/" + slug + ".webp";
   }
+  function armyPreview(slug) {
+    return '<img class="army-preview" src="assets/previews/' + esc(bannerFile(slug)) +
+      '" alt="" width="144" height="56" loading="lazy" decoding="async">';
+  }
   function renderAll() {
     const info = ARMY_INDEX[raw.army];
     const army = ARMIES.get(raw.army);
@@ -224,8 +228,7 @@
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
         esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><span>' + esc(name) +
-        '</span><img class="army-preview" src="assets/previews/' + esc(bannerFile(slug)) +
-        '" alt="" width="144" height="56" loading="lazy" decoding="async"></button>');
+        '</span>' + armyPreview(slug) + '</button>');
     }
     $("army-options").innerHTML = html.join("") || '<p class="subtle">Армия не найдена.</p>';
   }
@@ -233,8 +236,9 @@
     const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
       const result = Roster.decode(item);
       return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
-        '"><strong>' + esc(rosterName(item)) + '</strong><div class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
-        num(result.total) + ' / ' + point(item.budget) + '</div></button><button class="text-btn danger" data-act="remove-roster" data-id="' +
+        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        num(result.total) + ' / ' + point(item.budget) + '</span></span>' + armyPreview(item.army) +
+        '</button><button class="text-btn danger" data-act="remove-roster" data-id="' +
         esc(item.id) + '">Удалить</button></div>';
     });
     open("library", "Мои ростеры", '<p class="dialog-intro subtle">' +

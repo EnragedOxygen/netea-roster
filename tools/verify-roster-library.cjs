@@ -81,7 +81,7 @@ async function checkGroupedFormations(page) {
     await legacy.goto(new URL("style.css", url).href);
     const ghosts = Array.from({length: 4}, (_, i) => ({...starter, id: "ghost-" + i}));
     await writeOld(legacy, [
-      ...ghosts, {...starter, id: "named", title: "Учебный ростер"}, {...starter, id: "budget", budget: 2000},
+      ...ghosts, {...starter, id: "named", title: "Учебный ростер"}, {...starter, id: "budget", army: "ork-speed-freeks", budget: 2000},
       {...starter, id: "filled", entries: [{id: "unit", section: "Space Marine Detachments", name: "Tactical", choices: []}]}
     ]);
 
@@ -90,6 +90,11 @@ async function checkGroupedFormations(page) {
     let remaining = ["named", "budget", "filled"];
     await Promise.all(tabs.map(page => expectRows(page, remaining)));
     const first = tabs[0];
+    for (const [id, file] of [["named","battlefield.webp"],["budget","armies/ork-speed-freeks.webp"]]) {
+      const cover = first.locator('.library-open[data-id="' + id + '"] img');
+      await cover.evaluate(img => img.decode());
+      assert.equal(await cover.getAttribute("src"), "assets/previews/" + file);
+    }
     for (const id of [...remaining]) {
       await remove(first, id);
       remaining = remaining.filter(other => other !== id);
@@ -113,7 +118,7 @@ async function checkGroupedFormations(page) {
       buffer: Buffer.from(JSON.stringify(imported))});
     await first.getByRole("heading", {name: imported.title, exact: true}).waitFor();
     await first.locator('[data-act="settings"]').click();
-    const renamed = "Ghazghkull <&> Orks";
+    const renamed = "Ghazghkull <&> Orks — " + "Waaagh".repeat(12);
     await first.locator("#roster-title").fill(renamed);
     await first.locator("#settings-form button").click();
     await first.getByRole("heading", {name: renamed, exact: true}).waitFor();
@@ -121,7 +126,16 @@ async function checkGroupedFormations(page) {
     await first.reload();
     await openLibrary(first);
     assert.equal(await first.locator(".library-open strong").innerText(), renamed);
-    await first.locator(".library-open").click();
+    const cover = first.locator(".library-open img");
+    assert.equal(await cover.getAttribute("src"), "assets/previews/armies/ork-war-horde.webp");
+    for (const width of [1280, 320]) {
+      await first.setViewportSize({width, height: 800});
+      const title = await first.locator(".library-open strong").boundingBox();
+      const image = await cover.boundingBox();
+      assert.ok(title.x + title.width <= image.x);
+      assert.ok(await first.locator("dialog").evaluate(node => node.scrollWidth <= node.clientWidth));
+    }
+    await cover.click();
     await first.getByRole("heading", {name: renamed, exact: true}).waitFor();
     await checkGroupedFormations(first);
     console.log("Passed: roster library, grouped copies, edit, merge, delete one, export and reload.");
