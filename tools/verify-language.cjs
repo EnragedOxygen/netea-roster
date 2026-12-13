@@ -6,11 +6,24 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
   try {
+    const crawler = await browser.newPage({javaScriptEnabled:false, locale:"ru-RU"});
+    await crawler.goto(url);
+    const previewTitle = await crawler.title();
+    const description = await crawler.locator('meta[name="description"]').getAttribute("content");
+    assert.match(previewTitle, /Epic Armageddon Roster Builder/);
+    assert.match(description, /^Build Epic Armageddon rosters/);
+    for (const [field, expected] of [["title", previewTitle], ["description", description]]) {
+      assert.equal(await crawler.locator('meta[property="og:'+field+'"]').getAttribute("content"), expected);
+      assert.equal(await crawler.locator('meta[name="twitter:'+field+'"]').getAttribute("content"), expected);
+    }
+    await crawler.close();
     for (const [locale, expected] of [["ru-KZ", "ru"], ["en-GB", "en"], ["de-DE", "en"]]) {
       const page = await browser.newPage({locale});
       await page.goto(url);
       await page.locator(".score-number").waitFor();
       assert.equal(await page.locator("html").getAttribute("lang"), expected);
+      assert.equal(await page.title(), (expected === "ru" ? "Конструктор ростеров" : "Roster builder") + " · Wargames Siberia");
+      assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), previewTitle);
       assert.equal(await page.locator('[data-language][aria-pressed="true"]').getAttribute("data-language"), expected);
       assert.equal(await page.locator("#save-roster").innerText(), expected === "ru" ? "Сохранить" : "Save");
       await page.close();
@@ -57,6 +70,6 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     await page.getByRole("button", {name:"Export", exact:true}).click();
     const exported = await page.getByLabel("Roster text").inputValue();
     assert.ok(exported.startsWith(title + "\n") && exported.includes("350 / 200 pts"));
-    console.log("Verified automatic and manual languages, persistence, original rules, draft, export and mobile switcher.");
+    console.log("Verified English link previews, localized tabs, automatic and manual languages, persistence, original rules, draft, export and mobile switcher.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

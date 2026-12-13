@@ -136,7 +136,6 @@ const I18n = (() => {
     "Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице.": "The saved army list revision differs from the current revision. Check the points and units against the current list.",
     "Не удалось загрузить состав формации.": "Could not load the formation composition.",
     "Замечания к ростеру": "Roster checks",
-    "Конструктор ростеров Epic Armageddon с армейскими листами NetEA и хоумрулс.": "Build Epic Armageddon rosters with NetEA army lists and house rules.",
     "Конструктор ростеров · Wargames Siberia": "Roster builder · Wargames Siberia",
     "Wargames Siberia, конструктор": "Wargames Siberia roster builder",
     "Навигация": "Navigation",
@@ -183,6 +182,7 @@ const I18n = (() => {
   function renderLabels() {
     if (!page) return;
     page.documentElement.lang = language;
+    page.title = t("Конструктор ростеров · Wargames Siberia");
     for (const {node, source} of labels) {
       const label = source.trim();
       node.nodeValue = source.replace(label, () => t(label));
