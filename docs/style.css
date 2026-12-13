@@ -13,7 +13,6 @@ a{color:inherit;text-underline-offset:.2em}
 .top-inner,main{width:min(1360px,100%);margin:auto}
 .top-inner{min-height:66px;display:flex;gap:46px;align-items:stretch;padding:0 clamp(16px,3.8vw,60px)}
 .brand{display:flex;align-items:center;text-decoration:none;align-self:center;gap:10px}
-.brand i{width:26px;height:29px;background:#f0aa76;clip-path:polygon(0 0,38% 15%,50% 36%,62% 15%,100% 0,84% 60%,50% 100%,16% 60%,9% 36%,50% 75%,82% 37%,51% 58%,20% 30%,36% 45%)}
 .brand strong{font:600 1.95rem/.9 "Barlow Condensed",sans-serif;letter-spacing:-.02em}
 .brand>span{font:600 .68rem/1.06 var(--mono);letter-spacing:.1em;color:#d4d7d4;border-left:1px solid #61706e;padding-left:10px}
 nav{display:flex;gap:26px}
@@ -175,5 +174,6 @@ dialog::backdrop{background:#1420249c}
 #printout{display:none}
 @media(max-width:900px){.top-inner{gap:26px}.work-grid{grid-template-columns:minmax(0,1.14fr) minmax(300px,1fr);gap:13px}.form-row,.roster-row{padding:11px 14px}.catalog>.section-heading,.sheet-top{padding:16px 14px 12px}.filters{padding:0 14px 14px}.score-card,.empty,.warnings{margin-right:14px;margin-left:14px}.catalog-group{padding-left:14px}.form-points small{display:none}}
 @media(max-width:720px){.top-inner{min-height:58px;gap:20px;justify-content:space-between}.top-source{display:none}nav{gap:15px}nav button{font-size:.84rem}main{padding-top:14px}.banner{min-height:166px}.banner:before{background-position:63% center}.banner-body{padding:20px}.work-grid{grid-template-columns:1fr;margin-top:14px}.sheet{grid-row:1}.empty{padding:10px}.empty-mark{display:none}.catalog .form-points small{display:inline}.sheet-actions{padding:9px 14px}.army-choice,.icon,.add,.qty button{min-height:36px}.filters{flex-wrap:wrap}.dialog-head{padding:12px 14px}#dialog-body{padding:12px 14px}.units{font-size:.85rem}}
-@media(max-width:400px){.brand>span{display:none}.banner-actions{gap:10px}.banner-actions a{font-size:.8rem}.top-inner{gap:10px}.score-number{font-size:2rem}.filters .select-wrap{max-width:47%}.filters{gap:5px}.form-row{gap:7px}.score-card{padding:11px}.sheet-actions button{font-size:.85rem}}
+@media(max-width:440px){.brand>span{display:none}}
+@media(max-width:400px){.banner-actions{gap:10px}.banner-actions a{font-size:.8rem}.top-inner{gap:10px}.score-number{font-size:2rem}.filters .select-wrap{max-width:47%}.filters{gap:5px}.form-row{gap:7px}.score-card{padding:11px}.sheet-actions button{font-size:.85rem}}
 @media print{@page{margin:15mm}body{background:white;color:black}.topbar,main,dialog,#toast,noscript{display:none!important}#printout{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.45 "Segoe UI",sans-serif}}
