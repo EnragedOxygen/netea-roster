@@ -20,7 +20,7 @@ const RosterReference = (() => {
     }
     const profiles = profilesByArmy.get(roster.army);
     const units = new Set(), optional = new Set(), initiative = new Map();
-    const extraProfiles = new Set(), extraRules = new Set();
+    const extraProfiles = new Map(), extraRules = new Set();
     function addGroup(name, rating) {
       if (!initiative.has(rating)) initiative.set(rating, new Map());
       const groups = initiative.get(rating);
@@ -33,7 +33,7 @@ const RosterReference = (() => {
       for (const group of result.additionalInitiative || []) addGroup(group.name, group.initiative);
       for (const name of result.units) units.add(name.normalize());
       for (const name of result.optional || []) optional.add(name.normalize());
-      for (const profile of result.profiles || []) extraProfiles.add(profile);
+      for (const profile of result.profiles || []) extraProfiles.set(profile.variantKey || profile, profile);
       for (const rule of result.rules || []) extraRules.add(rule);
     }
     for (const name of units) optional.delete(name);
@@ -44,7 +44,7 @@ const RosterReference = (() => {
         return profile;
       });
     }
-    return {army, initiative, units: [...new Set([...cards(units), ...extraProfiles])], optional: cards(optional),
+    return {army, initiative, units: [...new Set([...cards(units), ...extraProfiles.values()])], optional: cards(optional),
       ruleIds:[...new Set([...army.rules, ...(roster.houseRules ? army.houseRules || [] : []), ...extraRules])]};
   }
 
@@ -77,7 +77,7 @@ const RosterReference = (() => {
       return '<article class="ref-card"><div class="ref-unit-title" lang="en" translate="no"><h4>' + name + '</h4><span>' +
         esc(p.type) + '</span></div><dl class="ref-stats" lang="en" translate="no">' +
         stats + '</dl>' + (p.abilities.length ? '<p class="ref-traits" lang="en" translate="no">' + p.abilities.map(esc).join(" · ") + '</p>' : "") +
-        (weapons || notes ? details("card-" + (p.source || "") + p.name, weapons || p.source ? t("Вооружение и особенности") : t("Особенности"), weapons + notes) : "") +
+        (weapons || notes ? details("card-" + (p.source || "") + (p.variantKey || p.name), weapons || p.source ? t("Вооружение и особенности") : t("Особенности"), weapons + notes) : "") +
         (p.source ? '<a class="subtle" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.source) + '</a>' : '') + '</article>';
     }
     const groups = [...data.initiative].sort(([a],[b]) => a.localeCompare(b, "en")).map(([rating, names]) =>

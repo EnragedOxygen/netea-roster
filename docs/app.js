@@ -122,12 +122,25 @@
     close();
     renderAll();
   }
+  const pickerKey = "netea.workshop.armyPicker";
+  let picker = {query:"", top:0};
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(pickerKey));
+    if (typeof saved?.query === "string" && Number.isFinite(saved.top)) picker = saved;
+  } catch { /* The picker also works without browser storage. */ }
+  function rememberPicker() {
+    if (modal !== "armies" && modal !== "new") return;
+    picker = {query:$("army-search").value, top:dialog.scrollTop};
+    try { sessionStorage.setItem(pickerKey, JSON.stringify(picker)); } catch {}
+  }
   function close() {
+    rememberPicker();
     if (dialog.open) dialog.close();
     modal = "";
     editing = "";
   }
   function open(type, title, html) {
+    rememberPicker();
     modal = type;
     $("dialog-title").textContent = title;
     $("dialog-body").innerHTML = html;
@@ -232,8 +245,12 @@
     open(newRoster ? "new" : "armies", newRoster ? t("Армия нового ростера") : t("Выбор армии"),
       '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="' + t("Найти армию") + '" placeholder="' + t("Найти армию…") + '"></label>' +
       '<label class="house-check"><input id="new-house" type="checkbox">' + t("Хоумрулс для официального листа") + '</label><div id="army-options"></div>');
-    filterArmies("");
-    $("army-search").focus();
+    $("army-search").value = picker.query;
+    filterArmies(picker.query);
+    dialog.scrollTop = picker.top;
+    const top = dialog.querySelector(".dialog-head").getBoundingClientRect().bottom;
+    const firstVisible = [...dialog.querySelectorAll(".army-choice")].find(row => row.getBoundingClientRect().top >= top);
+    (dialog.scrollTop && firstVisible ? firstVisible : $("army-search")).focus({preventScroll:true});
   }
   function filterArmies(value) {
     let last = "";
@@ -283,8 +300,30 @@
     const oldScroll = dialog.scrollTop;
     const focused = document.activeElement?.dataset;
     const opts = Roster.options(e.form);
+    const mounts = new Map();
+    opts.forEach((opt,i) => {
+      if (!opt.mountChoice) return;
+      if (!mounts.has(opt.group)) mounts.set(opt.group, []);
+      mounts.get(opt.group).push(i);
+    });
     const rows = opts.map((opt, i) => {
       if (opt.house && !roster.houseRules) return "";
+      if (opt.mountChoice) {
+        const indices = mounts.get(opt.group);
+        const selected = indices.filter(j => e.counts[j] > 0);
+        // Keep individual controls for repairing malformed imports with multiple selections.
+        if (selected.length <= 1 && selected.every(j=>e.counts[j] === 1)) {
+          if (indices[0] !== i) return "";
+          const choices = indices.filter(j => e.counts[j] || Roster.maximum(opts[j],e,roster)>0).map(j => {
+            const w = opts[j].weapon, label = w.name + " · " + w.category;
+            return '<option value="' + j + '"' + (e.counts[j] ? ' selected' : '') + '>' + esc(label) + '</option>';
+          });
+          const empty = '<option value=""' + (opt.groupMin ? ' disabled' : '') + (selected.length ? '' : ' selected') + '>—</option>';
+          return '<label class="edit-row mount-select"><span class="form-name">' + esc(opt.group) +
+            '</span><select data-act="mount" data-opt="' + i + '" data-selected="' + (selected[0] ?? '') +
+            '">' + empty + choices.join("") + '</select></label>';
+        }
+      }
       const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
       const name = esc(catalogueText(opt.name));
       const curCost = Roster.optionCost(opt, qty, e, roster);
@@ -307,7 +346,7 @@
     open("editor", e.name, body);
     if (keep) {
       dialog.scrollTop = oldScroll;
-      if (focused?.opt !== undefined && ["minus","plus","amount"].includes(focused.act)) {
+      if (focused?.opt !== undefined && ["minus","plus","amount","mount"].includes(focused.act)) {
         dialog.querySelector('[data-act="' + focused.act + '"][data-opt="' + Number(focused.opt) + '"]')?.focus({preventScroll:true});
       }
     }
@@ -463,6 +502,10 @@
   });
   document.addEventListener("change", async e => {
     if (e.target.id === "section-filter") { sectionFilter = e.target.value; renderCatalogue(); }
+    if (e.target.dataset.act === "mount") {
+      if (e.target.value !== "") setQty(Number(e.target.value), 1);
+      else if (e.target.dataset.selected !== "") setQty(Number(e.target.dataset.selected), 0);
+    }
     if (e.target.dataset.act === "amount") setQty(Number(e.target.dataset.opt), e.target.valueAsNumber);
     if (e.target.id === "import-file" && e.target.files[0]) {
       try {
@@ -491,7 +534,7 @@
     const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   }});
-  dialog.addEventListener("cancel", () => { modal = ""; editing = ""; });
+  dialog.addEventListener("cancel", () => { rememberPicker(); modal = ""; editing = ""; });
   window.addEventListener("beforeprint", printRoster);
   window.addEventListener("storage", e => {
     if (!raw || !e.key?.startsWith(prefix)) return;

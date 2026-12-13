@@ -176,6 +176,7 @@ dialog::backdrop{background:#1420249c}
 .field input{margin-top:4px;display:block;padding:8px 10px;width:100%}
 .edit-row{justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e0e5df}
 .edit-row .form-name{font-size:.97rem}
+.mount-select select{min-width:0;width:58%;border:1px solid #c5cfcb;border-radius:4px;padding:7px;background:white}
 .qty{display:flex;align-items:center;flex:none}
 .qty button{width:29px;height:31px;background:#f1f5ee;padding:0}
 .amount-input{width:42px;height:31px;text-align:center;color:var(--ink);appearance:textfield;border-width:1px 0;border-radius:0;font: .85rem var(--mono)}

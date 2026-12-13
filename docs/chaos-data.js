@@ -24,7 +24,9 @@
   }
   function budgetThird(r, sections) {
     const points = r.entries.filter(e => sections.includes(e.section)).reduce((sum,e) => sum + e.total, 0);
-    return points * 3 > r.budget ? [sections.join(' / ') + ' превышают треть лимита армии.'] : [];
+    if (points * 3 <= r.budget) return [];
+    const categories = r.entries.some(e=>e.form.ttlMark) ? [...sections, 'Traitor Titan Legions'] : sections;
+    return [categories.join(' / ') + ' превышают треть лимита армии.'];
   }
   function nExtra(name, unit, cost, n, max) {
     return form(name, n + ' × ' + unit, cost * n, [opt('+ ' + unit, cost, max-n)]);
@@ -343,7 +345,7 @@
           const matching=covens.filter(e=>qty(e,god));
           if (!slaves && matching.reduce((n,e)=>n+qty(e,dp),0)>1) msgs.push('Допускается один Daemon Prince на allegiance '+god+'.');
           if (god===gods[0]) continue;
-          const demand=engines.filter(e=>e.name.startsWith(god+' ')).length;
+          const demand=engines.filter(e=>e.form.ttlMark===god || e.name.startsWith(god+' ')).length;
           const capacity=per*matching.length-matching.reduce((n,e)=>n+qty(e,plague),0);
           if (demand>capacity) msgs.push('Недостаточно мест в Covens с allegiance '+god+' для выбранных Daemon Engines.');
         }

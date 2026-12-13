@@ -3,6 +3,14 @@
 // Translate catalogue text for display. Stored choices and resolver lookups use the original names.
 const catalogueText = (() => {
   const english = {
+    "Орудия поддержки — максимум ": "Support weapons — maximum ",
+    "Выберите хотя бы одно орудие Scout или оружие ближнего боя вне хвостового крепления.": "Select at least one Scout weapon or a non-tail close combat weapon.",
+    "Greater Daemon Possession разрешает исключение по метке только для одного орудия.": "Greater Daemon Possession can override allegiance for one weapon.",
+    " — Feral Warhound нужны два разных орудия Scout.": " — Feral Warhound requires two different Scout weapons.",
+    "Carrion Lord Class — максимум один Chaos Emperor Titan на армию.": "Carrion Lord Class — maximum one Chaos Emperor Titan per army.",
+    "Traitor Titan Legions — максимум 1/3 лимита очков армии.": "Traitor Titan Legions — maximum 1/3 of the army points limit.",
+    "На союзных титанов доступно до 1/3 очков армии. Каждая формация занимает одно место поддержки ковена своей метки. Chaos Undivided подходит любому ковену.": "TTL Titans: up to 1/3 of the army points limit. Each formation uses one compatible Support Coven slot.",
+    "Союзные титаны входят в общую треть очков армии, выделенную на союзников.": "TTL Titans share the host army’s 1/3 allies allowance.",
     "Цена группы: 175 очков. В исходной таблице цена не указана.": "Group ruling: 175 points. The source table leaves the price blank.",
     " разрешён только один на армию.": " is limited to one per army.",
     " — максимум ": " — maximum ",

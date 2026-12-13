@@ -1,4 +1,4 @@
-# Siberian Wargames · Конструктор ростеров Epic Armageddon
+# Wargames Siberia · Конструктор ростеров Epic Armageddon
 
 [Открыть конструктор на GitHub Pages](https://enragedoxygen.github.io/netea-roster/)
 
@@ -31,5 +31,7 @@
 Механика выбора формаций ориентирована на Armyforge. Интерфейс и приложение написаны заново для личной игры. Лицензия шрифта лежит в `docs/assets/OFL.txt`. [Armyforge / Snapfire](https://adam77.github.io/snapfire/war/indexNETEA.html)
 
 Таблицы и профили фанатских листов собираются командой `python tools/build_house_sources.py <папка с DOCX и PDF>` с библиотеками python-docx и pdfplumber. Правила выбора формаций находятся в `docs/house-*.js`. Файл `house-sources.js` обновляется генератором.
+
+Союзные титаны шести армий Хаоса используют [Traitor Titan Legions v2.31b, стр. 2–6](https://www.tacticalwargames.net/taccmd/download/file.php?id=23144). У космодесанта Хаоса они входят в общий лимит союзников. В Slaves to Darkness и Stigmatus Covenant каждая формация занимает место поддержки подходящего ковена, а все титаны TTL вместе могут стоить до трети бюджета. Союзный Greater Daemon Possession сохраняет свойства и цену за исключением способности Supreme Commander.
 
 У каждого армейского листа своя обложка. В меню «Сменить армию» рядом с названием листа видна её миниатюра. При обновлении обложки сохраните копию размером 432 × 144 в WebP по тому же относительному пути в `docs/assets/previews/`. [Промпты новых обложек](tools/army-banner-prompts.md) · [Промпты прежних обложек фракций](tools/faction-banner-prompts.md)

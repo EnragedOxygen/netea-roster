@@ -124,6 +124,74 @@ const tactical = build(codex,[["Tactical"]]).memo;
 assert.ok(tactical.optional.some(p => p.name === "Rhino"));
 assert.ok(!tactical.units.some(p => p.name === "Rhino"));
 const catalogueText = runInContext('I18n.select("en"); catalogueText', context);
+const ttl = "Traitor Titan Legions · Allied Titans", black = "chaos-space-marine-black-legion";
+const children = "chaos-space-marine-emperors-children", cult = "chaos-cultist-stigmatus-covenant";
+const herald = "Herald · Chaos Reaver Titan", reviler = "Reviler · Chaos Reaver Titan";
+const lord = "Carrion Lord · Chaos Emperor Titan", skull = "Skullhoarder · Chaos Emperor Titan";
+const reaverK = "Ravager · Chaos Reaver Titan", pair = "Feral Warhound · Chaos Warhound Titan Pair";
+const forgelord = "Forgelord · Chaos Warlord Titan", painlord = "Painlord · Chaos Warlord Titan";
+const ttlSections = [...ARMIES].filter(([,army])=>army.sections.some(s=>s.name===ttl));
+assert.equal(ttlSections.length,6);
+assert.ok(ttlSections.every(([slug,army])=>slug.startsWith("chaos-") && army.sections.find(s=>s.name===ttl).house));
+const ecTitans = ARMIES.get(children).sections.find(s=>s.name===ttl).forms;
+assert.ok(ecTitans.every(f=>["Chaos Undivided","Slaanesh"].includes(f.ttlMark)));
+assert.equal(Roster.formFor(children,ttl,reaverK),undefined);
+assert.equal(Roster.formFor(black,ttl,pair.replace(" Pair","")),undefined);
+const allied = Roster.create(black);
+Roster.add(allied,ttl,Roster.formFor(black,ttl,reaverK));
+assert.ok(Roster.decode({...allied,houseRules:false}).houseRequired);
+assert.throws(()=>Roster.decode({...allied,army:children}));
+assert.deepEqual([...build(black,[[lord]],3000).problems],[]);
+assert.ok(build(black,[[lord]],2999).problems.some(m=>m.includes("one third")));
+assert.ok(build(black,[[lord],[skull]],9000).problems.some(m=>m.includes("maximum one Chaos Emperor")));
+for (const [slug,allowed] of [["chaos-space-marine-red-corsairs",2250],[children,2250],["chaos-space-marine-iron-warriors",2250],[black,2250]]) {
+  const entries = [[herald],["Hell Blades"]];
+  assert.equal(build(slug,entries,allowed).problems.length,0);
+  assert.ok(build(slug,entries,allowed-1).problems.some(m=>m.includes("Traitor Titan Legions") && m.includes("one third")));
+}
+const mixedCap = [[herald],["Hell Blades"],["Ravager"]];
+assert.equal(build("chaos-space-marine-iron-warriors",mixedCap,4200).problems.length,0);
+assert.ok(build("chaos-space-marine-iron-warriors",mixedCap,4199).problems.some(m=>m.includes("one third")));
+const coven = ["Coven",{"Chaos Undivided":0,"Slaanesh":1,"Arch-Heretic":1}];
+for(const slug of [cult,"chaos-cultist-slaves-to-darkness"]){
+  assert.equal(build(slug,[coven,[reviler]],1650).problems.length,0);
+  assert.ok(build(slug,[coven,[reviler]],1649).problems.some(m=>m.includes("1/3")));
+  assert.ok(build(slug,[coven,[reaverK]]).problems.some(m=>m.includes("Khorne")));
+}
+assert.ok(build(cult,[coven,[herald],["Thunderbolt Squadron"]]).problems.some(m=>m.includes("Support Coven")));
+assert.equal(build("chaos-cultist-slaves-to-darkness",[coven,[herald],[reviler]],3300).problems.length,0);
+assert.ok(build(black,[[reaverK],[reviler]],5000).problems.some(m=>m.includes("Eternal Animosity")));
+const scoutPair = build(black,[[pair,{"Titan 2 · Left arm · Chaos Reaper Mega Bolter":0,"Titan 2 · Left arm · Ursus Claw":1}]]);
+assert.equal(scoutPair.total,500);
+assert.equal(scoutPair.problems.length,0);
+assert.equal(scoutPair.memo.units.length,2);
+assert.ok(scoutPair.memo.units.some(p=>p.weapons.some(row=>row[0].includes("Ursus Claw"))));
+assert.ok(build(black,[[pair,{"Titan 1 · Right arm · Death Storm":0,"Titan 1 · Right arm · Chaos Reaper Mega Bolter":1}]]).problems.length);
+for(const [unit,cost] of [["Questor",500],["Subjugator",400]]){
+  const name=unit+" Titan · Slaanesh";
+  const result=build(children,[[name,{["+ "+unit+" Titan"]:1}]]);
+  assert.equal(result.total,cost);
+  assert.ok(result.memo.initiative.get("2+").has(name));
+}
+const supportGun = {"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Beam Blaster":1};
+assert.ok(build(black,[[herald,supportGun]]).problems.length);
+assert.equal(build(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).total,575);
+assert.equal(build(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).problems.length,0);
+const twoSupport={...supportGun,"Carapace 1 · Havoc Barrage Missiles":0,"Carapace 1 · Retlaxi Cyclone":1};
+assert.ok(build(black,[[forgelord,twoSupport]]).problems.some(m=>m.includes("Support weapons")));
+const noScout={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Chaos Plasma Cremator":1,
+  "Right arm · Chaos Reaper Mega Bolter":0,"Right arm · Chaos Plasma Cremator":1,"Tail 1 · Razor Tail":1};
+assert.ok(build(black,[[herald,noScout]]).problems.some(m=>m.includes("non-tail")));
+const crossMark={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Doom Fist":1};
+assert.ok(build(black,[[forgelord,crossMark]]).problems.length);
+assert.equal(build(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1}]]).problems.length,0);
+assert.ok(build(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1,"Head 1 · Plague Maw":1}]]).problems.length);
+assert.equal(Roster.formFor(children,ttl,painlord).options.some(o=>o.name.includes("Doom Fist")),false);
+const exclusive={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Chaos Plasma Furnace":1,"Greater Daemon Possession":1};
+assert.equal(build(children,[[painlord,exclusive]]).problems.length,0);
+const emperorCard=build(black,[[lord,{"Head 1 · Void Head":1}]]).memo.units[0];
+assert.ok(emperorCard.notes.some(s=>s.includes("Void Shields: 9")));
+assert.ok(emperorCard.abilities.includes("Inspiring") && !emperorCard.abilities.includes("Supreme Commander"));
 assert.equal(Object.values(ARMY_INDEX).filter(a=>a.house).length,7);
 assert.equal(Roster.decode(Roster.create(codex)).houseRules,false);
 assert.equal(Roster.decode({...Roster.create("house-viorla-tau"),houseRules:false}).houseRequired,true);
