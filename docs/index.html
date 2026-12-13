@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172125">
-  <meta data-i18n name="description" content="Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.">
+  <meta data-i18n name="description" content="Конструктор ростеров Epic Armageddon с армейскими листами NetEA и хоумрулс.">
   <title data-i18n>Конструктор ростеров · NetEA</title>
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="stylesheet" href="style.css?v=siberian-wargames">
+  <link rel="stylesheet" href="style.css?v=house-rules">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -40,7 +40,7 @@
           <div class="sheet-controls"><button data-i18n type="button" class="text-btn" data-act="toggle-roster" aria-expanded="true" aria-controls="roster-content">Свернуть</button>
             <button data-i18n class="text-btn" data-act="settings" title="Изменить название и лимит">Настроить</button>
             <button data-i18n type="button" class="primary" data-act="save" id="save-roster">Сохранить</button></div></div>
-        <div id="score"></div>
+        <span class="house-label" id="house-label" hidden></span><div id="score"></div>
         <div id="roster-content">
           <div id="checks"></div><div id="roster-list"></div>
           <div class="sheet-actions"><button data-i18n class="secondary" data-act="export">Экспорт</button><button data-i18n class="secondary" data-act="print">Печать</button></div>
@@ -52,7 +52,7 @@
       </details>
       </div>
     </div>
-    <footer><span>NetEA · Epic Armageddon</span><span id="edition"></span></footer>
+    <footer><span>Siberian Wargames · Epic Armageddon</span><span id="edition"></span></footer>
   </main>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><h2 id="dialog-title"></h2><button data-i18n class="icon close" data-act="close" aria-label="Закрыть">×</button></div>
@@ -62,18 +62,24 @@
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="printout"></div>
   <noscript><span lang="ru">Для расчёта стоимости включите JavaScript в браузере.</span> <span lang="en">Enable JavaScript to calculate roster points.</span></noscript>
-  <script src="i18n.js?v=siberian-wargames"></script>
-  <script src="catalog-en.js"></script>
+  <script src="i18n.js?v=house-rules"></script>
+  <script src="catalog-en.js?v=house-rules"></script>
   <script src="catalog.js"></script>
-  <script src="engine.js?v=languages"></script>
+  <script src="engine.js?v=house-rules"></script>
   <script src="imperium-data.js"></script>
   <script src="chaos-data.js?v=grouped-composition"></script>
   <script src="xenos-data.js?v=grouped-composition"></script>
   <script src="reference-data.js?v=netea-original"></script>
-  <script src="reference.js?v=languages"></script>
+  <script src="reference.js?v=house-rules"></script>
   <script src="reference-imperium.js?v=grouped-composition"></script>
   <script src="reference-chaos.js"></script>
   <script src="reference-xenos.js?v=grouped-composition"></script>
-  <script src="app.js?v=languages"></script>
+  <script src="house-sources.js"></script>
+  <script src="house-core.js"></script>
+  <script src="house-marines.js"></script>
+  <script src="house-imperium.js"></script>
+  <script src="house-tau.js"></script>
+  <script src="house-expansions.js"></script>
+  <script src="app.js?v=house-rules"></script>
 </body>
 </html>

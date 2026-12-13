@@ -20,6 +20,7 @@ const RosterReference = (() => {
     }
     const profiles = profilesByArmy.get(roster.army);
     const units = new Set(), optional = new Set(), initiative = new Map();
+    const extraProfiles = new Set(), extraRules = new Set();
     function addGroup(name, rating) {
       if (!initiative.has(rating)) initiative.set(rating, new Map());
       const groups = initiative.get(rating);
@@ -27,11 +28,13 @@ const RosterReference = (() => {
     }
     const resolve = referenceResolvers.get(roster.army);
     for (const entry of roster.entries) {
-      const result = resolve(entry, roster);
+      const result = (entry.form.reference || resolve)(entry, roster);
       addGroup(entry.name, result.initiative);
       for (const group of result.additionalInitiative || []) addGroup(group.name, group.initiative);
       for (const name of result.units) units.add(name.normalize());
       for (const name of result.optional || []) optional.add(name.normalize());
+      for (const profile of result.profiles || []) extraProfiles.add(profile);
+      for (const rule of result.rules || []) extraRules.add(rule);
     }
     for (const name of units) optional.delete(name);
     function cards(names) {
@@ -41,7 +44,8 @@ const RosterReference = (() => {
         return profile;
       });
     }
-    return {army, initiative, units: cards(units), optional: cards(optional)};
+    return {army, initiative, units: [...new Set([...cards(units), ...extraProfiles])], optional: cards(optional),
+      ruleIds:[...new Set([...army.rules, ...(roster.houseRules ? army.houseRules || [] : []), ...extraRules])]};
   }
 
   const statLabels = [["speed","Speed"],["armour","Armour"],["cc","CC"],["ff","FF"]];
@@ -73,16 +77,17 @@ const RosterReference = (() => {
       return '<article class="ref-card"><div class="ref-unit-title" lang="en" translate="no"><h4>' + name + '</h4><span>' +
         esc(p.type) + '</span></div><dl class="ref-stats" lang="en" translate="no">' +
         stats + '</dl>' + (p.abilities.length ? '<p class="ref-traits" lang="en" translate="no">' + p.abilities.map(esc).join(" · ") + '</p>' : "") +
-        (weapons || notes ? details("card-" + p.name, weapons ? t("Вооружение и особенности") : t("Особенности"), weapons + notes) : "") + '</article>';
+        (weapons || notes ? details("card-" + (p.source || "") + p.name, weapons || p.source ? t("Вооружение и особенности") : t("Особенности"), weapons + notes) : "") +
+        (p.source ? '<a class="subtle" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.source) + '</a>' : '') + '</article>';
     }
     const groups = [...data.initiative].sort(([a],[b]) => a.localeCompare(b, "en")).map(([rating, names]) =>
       '<div class="ref-group"><dt>' + esc(rating === "—" ? t("Без активации") : rating) + '</dt><dd>' +
       [...names].map(([name,n]) => esc(name) + (n > 1 ? ' × ' + n : "")).join(", ") + '</dd></div>').join("");
     const source = ARMY_INDEX[roster.army].url;
-    const rules = data.army.rules.map(id => {
+    const rules = data.ruleIds.map(id => {
       const rule = REFERENCE_DATA.rules[id];
       return details("rule-" + id, '<span lang="en" translate="no">' + esc(rule.name) + '</span>', original(rule.body) +
-        '<a href="' + esc(source + "#" + id) + '" target="_blank" rel="noopener">' + t("Полное правило NetEA") + '</a>', "ref-rule");
+        '<a href="' + esc(rule.url || source + "#" + id) + '" target="_blank" rel="noopener">' + t(rule.url ? "Источник" : "Полное правило NetEA") + '</a>', "ref-rule");
     }).join("");
     const selections = roster.entries.length ? '<section><h3>' + t("Инициатива формаций") + '</h3><dl class="ref-groups">' +
       groups + '</dl>' + original(data.army.initiativeText) + '</section>' +
@@ -92,8 +97,9 @@ const RosterReference = (() => {
       '<p class="ref-empty">' + t("Добавьте формацию, чтобы увидеть её инициативу и профили юнитов.") + '</p>';
     container.innerHTML = '<div class="ref-meta"><span>' + t("Стратегия армии ") + '<b>' + data.army.strategy + '</b></span>' +
       '<a href="' + esc(data.army.pdf) +
-      '" target="_blank" rel="noopener">' + t("Армейский лист PDF") + '</a></div>' + selections +
-      details("rules", t("Спецправила листа · ") + data.army.rules.length, original(data.army.ruleIntro) + rules, "ref-section");
+      '" target="_blank" rel="noopener">' + t(ARMY_INDEX[roster.army].house ? "Армейский лист" : "Армейский лист PDF") + '</a></div>' + selections +
+      details("rules", t("Спецправила листа · ") + data.ruleIds.length, original(data.army.ruleIntro) + rules, "ref-section") +
+      (roster.houseRules ? '<div class="ref-meta"><a href="https://drive.google.com/open?id=1OOo5MZ3fwBhy8X9N22kxdJ0fBZHSenmW" target="_blank" rel="noopener">Homerules 1.03 ↗</a><a href="https://drive.google.com/open?id=1icyjQMG_WjaHl8hb8-2fNtJUc8YYChYS" target="_blank" rel="noopener">Mission pack ↗</a></div>' : '');
     // Cross-references in source passages are relative to the official army page.
     for (const link of container.querySelectorAll(".ref-original a[href]")) {
       link.href = new URL(link.getAttribute("href"), source).href;

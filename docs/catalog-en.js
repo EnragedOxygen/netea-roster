@@ -3,6 +3,7 @@
 // Translate catalogue text for display. Stored choices and resolver lookups use the original names.
 const catalogueText = (() => {
   const english = {
+    "Цена группы: 175 очков. В исходной таблице цена не указана.": "Group ruling: 175 points. The source table leaves the price blank.",
     " разрешён только один на армию.": " is limited to one per army.",
     " — максимум ": " — maximum ",
     " на каждую формацию ": " per formation of ",

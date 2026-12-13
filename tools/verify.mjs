@@ -124,6 +124,40 @@ const tactical = build(codex,[["Tactical"]]).memo;
 assert.ok(tactical.optional.some(p => p.name === "Rhino"));
 assert.ok(!tactical.units.some(p => p.name === "Rhino"));
 const catalogueText = runInContext('I18n.select("en"); catalogueText', context);
+assert.equal(Object.values(ARMY_INDEX).filter(a=>a.house).length,7);
+assert.equal(Roster.decode(Roster.create(codex)).houseRules,false);
+assert.equal(Roster.decode({...Roster.create("house-viorla-tau"),houseRules:false}).houseRequired,true);
+const tauCore = build("house-viorla-tau",[["Fire Warrior Breacher Cadre",{"6 Fire Warriors and 3 Devilfish":1}],["Heavy Battlesuit formation"],["Manta Dropship"]]);
+assert.equal(tauCore.total,1175);
+assert.equal(tauCore.problems.length,0);
+assert.match(tauCore.text,/6 × Fire Warrior Breachers, 3 × Devilfish/);
+assert.ok(tauCore.memo.units.some(p=>p.name==="Manta" && p.armour==="5+"));
+assert.deepEqual([...tauCore.memo.initiative.keys()].sort(),["1+","2+"]);
+assert.ok(build("house-viorla-tau",[["KV128 Stormsurge formation"]]).problems.length);
+assert.equal(build("house-house-raven",[["Questoris Knight Banner"],["Thallax Cohort"]]).total,450);
+assert.ok(build("house-house-raven",[["Drop Keep"]]).problems.some(m=>m.includes("Orbital Support")));
+assert.equal(build("house-vanguard-company",[["Tactical"]]).total,175);
+const heavyTactical=build("house-heavy-assault-company",[["Tactical",{"Additional Land Speeder (Melta config)":1,"Additional Land Speeder (Plasma config)":1}]]);
+assert.equal(heavyTactical.total,250);
+assert.ok(heavyTactical.memo.units.some(p=>p.name==="Land Speeder (Plasma config)"));
+assert.equal(build("house-armoury-world",[["Infantry Company",{"Arvus Lighter":1}]]).total,225);
+const airForm=Roster.formFor(codex,"Imperial Navy expansion","Lightning Squadron");
+const official=Roster.create(codex,"Navy",500);
+const airEntry=Roster.add(official,"Imperial Navy expansion",airForm);
+airEntry.choices.find(c=>c[0]==="Wing Bombs")[1]=1;
+const airRoster=Roster.decode({...official,houseRules:false});
+assert.ok(airRoster.houseRequired);
+assert.equal(airRoster.total,200);
+assert.ok(airRoster.messages.length); // The expansion spends points from the same allied allowance.
+assert.ok(Roster.format(official,airRoster).includes("House rules"));
+assert.ok(RosterReference.collect(airRoster).units.some(p=>p.name==="Lightning Fighter"));
+assert.equal(Roster.formFor("ork-war-horde","Imperial Navy expansion","Lightning Squadron"),undefined);
+const legion=Roster.create("adeptus-mechanicus-titan-legion");
+const titanSection=ARMIES.get(legion.army).sections[0];
+const titan=Roster.add(legion,titanSection.name,titanSection.forms.find(f=>f.name==="Reaver"));
+assert.equal(Roster.decode(legion).houseRules,false);
+titan.choices.find(c=>c[0]==="Руки · Graviton Ruinator")[1]=1;
+assert.ok(Roster.decode(legion).houseRequired);
 for (const [slug, army] of ARMIES) {
   for (const section of army.sections) {
     for (const form of section.forms) {

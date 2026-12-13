@@ -19,6 +19,12 @@ const I18n = (() => {
   }
 
   const english = {
+    "Хоумрулс для официального листа": "Enable house rules for an official list",
+    "Хоумрулс": "House rules",
+    "Хоумрульные армейские листы": "House-rule army lists",
+    "Этот армейский лист использует хоумрулс.": "This army list uses house rules.",
+    "Чтобы отключить хоумрулс, уберите формации и улучшения из дополнений.": "Remove expansion formations and upgrades to turn off house rules.",
+    "Источник": "Source",
     " очк.": " pts",
     "Новый ростер": "New roster",
     "Не удалось сохранить ростер в этом браузере. Скачайте JSON в меню «Экспорт».": "This roster could not be saved in this browser. Download a JSON copy from the Export menu.",
@@ -130,7 +136,7 @@ const I18n = (() => {
     "Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице.": "The saved army list revision differs from the current revision. Check the points and units against the current list.",
     "Не удалось загрузить состав формации.": "Could not load the formation composition.",
     "Замечания к ростеру": "Roster checks",
-    "Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.": "Build Epic Armageddon rosters using approved NetEA Tournament Pack army lists.",
+    "Конструктор ростеров Epic Armageddon с армейскими листами NetEA и хоумрулс.": "Build Epic Armageddon rosters with NetEA army lists and house rules.",
     "Конструктор ростеров · NetEA": "Roster builder · NetEA",
     "Siberian Wargames, конструктор": "Siberian Wargames roster builder",
     "Навигация": "Navigation",

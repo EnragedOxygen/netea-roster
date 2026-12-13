@@ -53,7 +53,7 @@
     if (location.hash.startsWith("#roster=")) history.replaceState(null, "", location.pathname + location.search);
   }
   function saveRoster() {
-    const saved = structuredClone(raw);
+    const saved = Roster.portable(raw, roster);
     saved.updated = Date.now();
     try {
       localStorage.setItem(prefix + saved.id, JSON.stringify(saved));
@@ -146,6 +146,7 @@
       '" alt="" width="144" height="56" loading="lazy" decoding="async">';
   }
   function renderAll() {
+    roster = Roster.decode(raw);
     const info = ARMY_INDEX[raw.army];
     const army = ARMIES.get(raw.army);
     const {group, name} = faction(info);
@@ -155,17 +156,18 @@
     $("faction").textContent = group;
     $("army-name").textContent = name;
     $("army-source").href = info.url;
-    $("edition").textContent = t("Редакция армейского листа · ") + date(info.date);
+    $("edition").textContent = t("Редакция армейского листа · ") + (info.house ? info.date : date(info.date));
     $("section-filter").innerHTML = '<option value="">' + t("Все разделы") + '</option>' + army.sections.map((s, i) =>
-      '<option value="' + i + '">' + esc(s.name) + '</option>').join("");
+      (!s.house || roster.houseRules) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
     $("section-filter").value = sectionFilter;
     renderCatalogue();
-    renderSheet();
+    renderSheet(roster);
   }
   function renderCatalogue() {
     const army = ARMIES.get(raw.army);
     const output = [];
     army.sections.forEach((section, si) => {
+      if (section.house && !roster.houseRules) return;
       if (sectionFilter !== "" && sectionFilter !== String(si)) return;
       const rows = [];
       section.forms.forEach((form, fi) => {
@@ -176,7 +178,8 @@
           '" data-form="' + fi + '" aria-label="' + t("Добавить ") + esc(form.name) + '">+</button></div>');
       });
       if (!rows.length) return;
-      output.push('<div class="catalog-group"><h3>' + esc(section.name) + '</h3><span>' + rows.length + '</span></div>');
+      output.push('<div class="catalog-group"><h3>' + esc(section.name) + '</h3>' +
+        (section.sourceUrl ? '<a href="' + esc(section.sourceUrl) + '" target="_blank" rel="noopener">' + t("Источник") + ' ↗</a>' : '') + '<span>' + rows.length + '</span></div>');
       if (section.note) output.push('<p class="group-note">' + esc(catalogueText(section.note)) + '</p>');
       output.push(...rows);
     });
@@ -187,8 +190,11 @@
     return '<details class="warnings"' + (expanded ? " open" : "") + '><summary>' + t("Замечания к ростеру · ") +
       messages.length + '</summary><ul>' + messages.map(m => '<li>' + esc(m) + '</li>').join("") + '</ul></details>';
   }
-  function renderSheet() {
-    roster = Roster.decode(raw);
+  function renderSheet(decoded = Roster.decode(raw)) {
+    roster = decoded;
+    if (roster.houseRequired) raw.houseRules = true;
+    $("house-label").hidden = !roster.houseRules;
+    $("house-label").textContent = t("Хоумрулс");
     document.querySelector(".sheet-top h2").textContent = rosterName(raw);
     $("save-roster").disabled = library.has(raw.id) && !hasEdits;
     const remaining = raw.budget - roster.total;
@@ -225,15 +231,22 @@
   function armies(newRoster = false) {
     open(newRoster ? "new" : "armies", newRoster ? t("Армия нового ростера") : t("Выбор армии"),
       '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="' + t("Найти армию") + '" placeholder="' + t("Найти армию…") + '"></label>' +
-      '<div id="army-options"></div>');
+      '<label class="house-check"><input id="new-house" type="checkbox">' + t("Хоумрулс для официального листа") + '</label><div id="army-options"></div>');
     filterArmies("");
     $("army-search").focus();
   }
   function filterArmies(value) {
     let last = "";
     const html = [];
-    for (const [slug, info] of Object.entries(ARMY_INDEX)) {
+    let houseHeading = false;
+    for (const [slug, info] of Object.entries(ARMY_INDEX).sort((a,b) => Number(!!a[1].house) - Number(!!b[1].house) ||
+      (a[1].house ? a[1].title.localeCompare(b[1].title,"en") : 0))) {
       if (!info.title.toLowerCase().includes(value.trim().toLowerCase())) continue;
+      if (info.house && !houseHeading) {
+        html.push('<h3 class="house-heading">' + t("Хоумрульные армейские листы") + '</h3>');
+        houseHeading = true;
+        last = "";
+      }
       const {group, name} = faction(info);
       if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
@@ -247,7 +260,7 @@
     const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
       const result = Roster.decode(item);
       return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
-        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + (result.houseRules ? t("Хоумрулс") + ' · ' : '') + esc(ARMY_INDEX[item.army].title) + ' · ' +
         num(result.total) + ' / ' + point(item.budget) + '</span></span>' + armyPreview(item.army) +
         '</button><button class="text-btn danger" data-act="remove-roster" data-id="' +
         esc(item.id) + '">' + t("Удалить") + '</button></div>';
@@ -259,7 +272,10 @@
   function settings() {
     open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
-      raw.budget + '"></label><button class="primary">' + t("Применить") + '</button></form>');
+      raw.budget + '"></label><label class="house-check"><input id="house-mode" type="checkbox"' +
+      (roster.houseRules ? ' checked' : '') + (roster.houseRequired ? ' disabled' : '') + '>' + t("Хоумрулс") + '</label>' +
+      (roster.houseRequired ? '<p class="subtle">' + t(ARMY_INDEX[raw.army].house ? "Этот армейский лист использует хоумрулс." : "Чтобы отключить хоумрулс, уберите формации и улучшения из дополнений.") + '</p>' : '') +
+      '<button class="primary">' + t("Применить") + '</button></form>');
   }
   function editor(id, keep = false) {
     const e = roster.entries.find(entry => entry.id === id);
@@ -268,12 +284,13 @@
     const focused = document.activeElement?.dataset;
     const opts = Roster.options(e.form);
     const rows = opts.map((opt, i) => {
+      if (opt.house && !roster.houseRules) return "";
       const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
       const name = esc(catalogueText(opt.name));
       const curCost = Roster.optionCost(opt, qty, e, roster);
       const label = opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
         opt.cost ? signed(opt.cost) + (max > 1 ? t(" / шт.") : "") : t("Без доплаты");
-      const facts = [label, catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
+      const facts = [label, opt.house && t("Хоумрулс"), catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
       return '<div class="edit-row"><div><div class="form-name">' + name + '</div><div class="subtle">' + facts +
         '</div></div><div class="qty"><button data-act="minus" data-opt="' + i + '" aria-label="' + t("Убрать ") + name + '"' +
         (qty <= min ? ' disabled' : '') + '>−</button><input class="amount-input" type="number" step="' + step + '" min="' + min +
@@ -319,7 +336,7 @@
   }
   function shareUrl() {
     // Keep form and option names so catalogue reordering does not alter a shared list.
-    const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget,
+    const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget, ...(roster.houseRules ? {houseRules:true} : {}),
       entries:roster.entries.map(entry => ({section:entry.section, name:entry.name,
         choices:Roster.options(entry.form).flatMap((opt, i) =>
           entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
@@ -345,7 +362,7 @@
   }
   function download(ext) {
     const json = ext === "json";
-    const text = json ? JSON.stringify(raw, null, 2) : Roster.format(raw, roster);
+    const text = json ? JSON.stringify(Roster.portable(raw,roster), null, 2) : Roster.format(raw, roster);
     const url = URL.createObjectURL(new Blob([text], {type:json ? "application/json" : "text/plain;charset=utf-8"}));
     const link = document.createElement("a");
     link.href = url; link.download = (rosterName(raw).replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_") || "NetEA") + "." + ext;
@@ -370,9 +387,13 @@
     if (act === "load") switchTo(library.get(id));
     if (act === "choose") {
       const slug = button.dataset.army;
-      if (modal === "new") switchTo(Roster.create(slug));
-      else if (slug === raw.army) close();
-      else switchTo([...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0] || Roster.create(slug));
+      const enableHouse = $("new-house").checked;
+      if (modal !== "new" && slug === raw.army) close();
+      else {
+        const saved = modal !== "new" && [...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0];
+        switchTo(saved || Roster.create(slug));
+      }
+      if (enableHouse && !roster.houseRules) { raw.houseRules = true; hasEdits = true; renderAll(); }
     }
     if (act === "add") {
       const section = ARMIES.get(raw.army).sections[Number(button.dataset.section)], form = section.forms[Number(button.dataset.form)];
@@ -461,8 +482,10 @@
     const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
     if (!Number.isSafeInteger(budget) || budget <= 0) return;
     raw.title = title; raw.budget = budget;
+    raw.houseRules = roster.houseRequired || $("house-mode").checked;
+    if (!raw.houseRules && ARMIES.get(raw.army).sections[sectionFilter]?.house) sectionFilter = "";
     if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
-    draftChanged(); close();
+    hasEdits = true; renderAll(); close();
   });
   dialog.addEventListener("click", e => { if (e.target === dialog) {
     const r = dialog.getBoundingClientRect();

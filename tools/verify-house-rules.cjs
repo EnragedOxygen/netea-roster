@@ -1,0 +1,60 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const {chromium} = require("playwright");
+const url = process.argv[2] || "http://127.0.0.1:8000/";
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH});
+  try {
+    const page = await browser.newPage({locale:"ru-RU", viewport:{width:360,height:800}});
+    const act = name => page.locator('[data-act="'+name+'"]').first();
+    const settings = () => act("settings").click();
+    const close = () => page.locator("dialog .close").click();
+    await page.goto(url);
+    await page.locator(".score-number").waitFor();
+    assert.ok(await page.locator("#house-label").isHidden());
+    assert.equal(await page.getByRole("button",{name:"Добавить Lightning Squadron",exact:true}).count(),0);
+    await act("armies").click();
+    const choices=await page.locator(".army-choice").evaluateAll(rows=>rows.map(r=>r.dataset.army));
+    assert.deepEqual(choices.slice(-7),choices.filter(s=>s.startsWith("house-")));
+    await page.locator('[data-army="house-viorla-tau"]').click();
+    assert.ok(await page.locator("#house-label").isVisible());
+    await settings();
+    assert.ok(await page.locator("#house-mode").isChecked() && await page.locator("#house-mode").isDisabled());
+    await close();
+    await act("library").click(); await act("new").click();
+    await page.locator("#new-house").check();
+    await page.locator('[data-army="space-marine-codex-astartes"]').click();
+    await settings(); assert.ok(await page.locator("#house-mode").isEnabled()); await close();
+    await page.getByRole("button",{name:"Добавить Lightning Squadron",exact:true}).click();
+    await page.getByRole("button",{name:"Добавить Wing Bombs",exact:true}).click();
+    await page.getByRole("button",{name:"Готово",exact:true}).click();
+    assert.match(await page.locator(".score-number").innerText(),/^200\s/);
+    await settings(); assert.ok(await page.locator("#house-mode").isDisabled()); await close();
+    await act("save").click(); await page.reload(); await page.locator(".roster-row").waitFor();
+    await act("library").click();
+    assert.match(await page.locator(".library-open").innerText(),/Хоумрулс/);
+    await close(); await act("export").click();
+    assert.match(await page.locator("#export-text").inputValue(),/Хоумрулс/);
+    const download=page.waitForEvent("download");
+    await act("json").click();
+    const record=JSON.parse(await fs.readFile(await (await download).path(),"utf8"));
+    assert.equal(record.houseRules,true);
+    if(await page.locator('[data-act="share"]').count()){
+      await act("share").click();
+      const shared=await page.locator("#share-url").inputValue();
+      const payload=JSON.parse(Buffer.from(new URL(shared).hash.slice(8),"base64url").toString("utf8"));
+      assert.equal(payload.houseRules,true);
+      await page.goto(shared); await page.locator(".roster-row").waitFor();
+    } else await close();
+    record.houseRules=false;
+    await page.locator("#import-file").setInputFiles({name:"mixed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(record))});
+    await page.waitForFunction(()=>document.querySelector("#toast").textContent.includes("импортирован"));
+    await settings(); assert.ok(await page.locator("#house-mode").isChecked() && await page.locator("#house-mode").isDisabled()); await close();
+    await page.locator('.roster-row [data-act="remove"]').click();
+    await settings(); await page.locator("#house-mode").uncheck(); await page.locator("#settings-form button").click();
+    assert.ok(await page.locator("#house-label").isHidden());
+    assert.equal(await page.getByRole("button",{name:"Добавить Lightning Squadron",exact:true}).count(),0);
+    console.log("Verified official and locked house lists, menu order, expansion points, persistence, export, import and removal.");
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

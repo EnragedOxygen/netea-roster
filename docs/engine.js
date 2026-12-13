@@ -19,7 +19,8 @@ const Roster = (() => {
     return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
   }
   function create(army, title = "", budget = 3000) {
-    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: [],
+      ...(ARMY_INDEX[army].house ? {houseRules:true} : {})};
   }
   function add(raw, section, form) {
     const choices = options(form).map((opt, i) => [opt.name, initial(opt), i]);
@@ -42,6 +43,7 @@ const Roster = (() => {
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
     const roster = {army: raw.army, budget: raw.budget, entries: [], messages: [], total: 0};
+    roster.houseRequired = !!ARMY_INDEX[raw.army].house;
     for (const item of raw.entries) {
       const form = formFor(raw.army, item.section, item.name);
       if (!form) throw new Error(t("В каталоге отсутствует формация «") + String(item.name) + "».");
@@ -59,7 +61,9 @@ const Roster = (() => {
         counts[index] = qty;
       }
       roster.entries.push({id: item.id, name: form.name, section: item.section, form, counts, messages: []});
+      if (form.house || opts.some((o,i) => o.house && counts[i] > 0)) roster.houseRequired = true;
     }
+    roster.houseRules = roster.houseRequired || raw.houseRules === true;
     for (const entry of roster.entries) {
       entry.total = entryCost(entry, roster);
       if (!Number.isSafeInteger(entry.total)) throw new Error(t("Не удалось рассчитать стоимость ") + entry.name);
@@ -94,7 +98,10 @@ const Roster = (() => {
         if (count > form.max) roster.messages.push(form.name + t(" — максимум ") + form.max + t(" на армию, выбрано ") + count + ".");
       }
     }
-    if (army.validate) roster.messages.push(...army.validate(roster, army).map(catalogueText));
+    if (army.validate) {
+      const entries = roster.entries.map(e => e.form.countsAs ? {...e, section:e.form.countsAs} : e);
+      roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
+    }
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
@@ -108,6 +115,15 @@ const Roster = (() => {
   }
   function groupName(copies) {
     return copies[0].name + (copies.length > 1 ? " ×" + copies.length : "");
+  }
+  function portable(raw, roster) {
+    const copy = structuredClone(raw);
+    if (roster.houseRules) copy.houseRules = true;
+    for (const [i,entry] of roster.entries.entries()) {
+      const omitted = new Set(options(entry.form).filter((o,j) => o.house && !entry.counts[j]).map(o=>o.name));
+      copy.entries[i].choices = copy.entries[i].choices.filter(([name])=>!omitted.has(name));
+    }
+    return copy;
   }
   function composition(entry, roster) {
     const describe = entry.form.composition || ARMIES.get(roster.army).composition;
@@ -123,6 +139,7 @@ const Roster = (() => {
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];
     const lines = [displayTitle(raw), info.title, roster.total + " / " + raw.budget + t(" очк."), ""];
+    if (roster.houseRules) lines.splice(2, 0, t("Хоумрулс"));
     for (const [i, copies] of roster.groups.entries()) {
       const entry = copies[0];
       lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
@@ -130,8 +147,10 @@ const Roster = (() => {
     }
     const warnings = problems(roster);
     if (warnings.length) lines.push(t("Замечания к ростеру"), ...warnings, "");
-    lines.push("NetEA Tournament Pack · " + info.date, info.url);
+    lines.push((info.house ? info.title : "NetEA Tournament Pack") + " · " + info.date, info.url);
+    const sources = roster.entries.flatMap(e => [e.form.sourceUrl, ...options(e.form).filter((o,i) => e.counts[i]).map(o => o.sourceUrl)]);
+    for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {displayTitle, create, add, decode, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
+  return {displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
 })();
