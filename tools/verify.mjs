@@ -95,6 +95,30 @@ assert.ok(build("necron",[["Infantry Phalanx",{"Necron Overlord":1}],["C’tan"]
 assert.equal(build("eldar-iyanden",[["Ghost Warrior",{"4 Wraithguard вместо 4 Wraithblades":1,"+ Wraithblade":2,"Wave Serpents для всей пехоты":1}]]).total,675);
 assert.equal(build("tau",[["Fire Warrior Cadre"],["Armour Support Group",{"Базовый · Railgun":4}]]).total,450);
 const leg = "adeptus-mechanicus-titan-legion";
+const skitarii = "adeptus-mechanicus-skitarii-legion";
+for (const [name,base,carapace] of [["Reaver",550,1],["Warlord",675,2]]) {
+  const raw = Roster.create(skitarii);
+  const section = "Mechanicus Allies";
+  const form = Roster.formFor(skitarii,section,name);
+  const item = Roster.add(raw,section,form);
+  const starter = Roster.decode(raw);
+  assert.equal(Roster.startingCost(form,section,raw.budget),base);
+  assert.equal(starter.total,base);
+  assert.equal(Roster.problems(starter).length,0);
+  const free = {"Руки · Plasma Blastgun":2,"Карапас · Vulcan Mega-Bolter":carapace};
+  assert.deepEqual(Object.fromEntries(item.choices.filter(([,qty])=>qty)),free);
+  const rearmed = build(skitarii,[[name,{"Руки · Plasma Blastgun":1,"Руки · Apocalypse Missile Launcher":1,"Veteran Princeps":1}]]);
+  assert.equal(rearmed.total,base+50);
+  assert.equal(rearmed.problems.length,0);
+  // Pre-change links omit the default missile launchers. Explicit old JSON and those links must agree.
+  const previous = base+(2+carapace)*25;
+  item.choices=[];
+  assert.equal(Roster.decode(raw).total,previous);
+  item.choices=form.options.map((o,i)=>[o.name,o.initial ?? 0,i]);
+  assert.equal(Roster.decode(JSON.parse(JSON.stringify(raw))).total,previous);
+  assert.equal(build(skitarii,[[name]],base*3).problems.length,0);
+  assert.ok(build(skitarii,[[name]],base*3-1).problems.length);
+}
 assert.equal(build(leg,[["Emperor"],["Warhound Pack"]]).total,1775);
 assert.equal(build(leg,[["Emperor"],["Warhound Pack",{"Warhound II · Inferno Gun":1,"Warhound II · Plasma Blastgun":1}]]).total,1750);
 const warband = build("ork-war-horde",[["Warband",{Big:1,Warlord:1}]]);

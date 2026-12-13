@@ -58,7 +58,7 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     await pack("house").click();
     await page.locator("#mission-select").selectOption("2");
     assert.equal(await mission.innerText(),"Hold the Fields");
-    assert.match(await page.locator(".mission-rules").innerText(),/end of the fourth round/);
+    assert.match(await page.locator(".mission-rules").innerText(),/At the end of the sixth round, victory points are counted\./);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator(".brand").click();
     assert.ok(await page.locator("#builder-view").isVisible());

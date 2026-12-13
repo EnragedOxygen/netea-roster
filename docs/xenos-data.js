@@ -53,14 +53,15 @@
     const titans = [['Reaver',550,2,1],['Warlord',675,2,2],['Warhound',275,2,0],['Warhound Pack',500,4,0]].map(([name,base,arms,carapace])=>{
       const isScout=!carapace, weapons=isScout?scoutWeapons:[...battleWeapons,...scoutWeapons];
       const opts=[];
-      function mount(label,qty,choices) {
+      const skitariiBattle = !titanLegion && !isScout;
+      function mount(label,qty,choices,starter=choices[0][0]) {
         choices.forEach(([n,c],i)=>opts.push(opt(label+' · '+n,c,qty,{group:label,groupMin:qty,groupMax:qty,initial:i===0?qty:0,
-          weapon:n.startsWith('Support Missile')?'Support Missile':n})));
+          startingQty:n===starter?qty:0,weapon:n.startsWith('Support Missile')?'Support Missile':n})));
       }
       const armChoices=weapons.filter(([n])=>n!=='Plasma Destructor'&&!n.startsWith('Support Missile'));
       if(arms===4){mount('Warhound I',2,armChoices);mount('Warhound II',2,armChoices);}
-      else mount('Руки',arms,armChoices);
-      if(carapace)mount('Карапас',carapace,weapons);
+      else mount('Руки',arms,armChoices,skitariiBattle?'Plasma Blastgun':undefined);
+      if(carapace)mount('Карапас',carapace,weapons,skitariiBattle?'Vulcan Mega-Bolter':undefined);
       opts.push(...(isScout?[opt('Veteran Princeps',25)]:titanUpgrades(titanLegion)));
       return form(name,(arms===4?'2 Warhound':'1 '+name)+' Class Titan'+(arms===4?'s':''),base,opts,titanLegion?{
         note:'Если на всю формацию выбран один тип оружия, к итогу добавляется 25 очков.',

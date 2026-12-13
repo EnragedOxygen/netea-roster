@@ -12,6 +12,8 @@ const Roster = (() => {
   const uuid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const options = form => form.options || [];
   const initial = opt => opt.initial ?? opt.min ?? 0;
+  // Compact shared rosters omit counts equal to initial. New purchases can use a different loadout.
+  const startingQuantity = opt => opt.startingQty ?? initial(opt);
   const optionCost = (opt, qty, entry, roster) => opt.price ? opt.price(qty, entry, roster) : qty * (opt.cost || 0);
   const maximum = (opt, entry, roster) => opt.limit ? opt.limit(entry, roster) : opt.max ?? 1;
   const number = value => Number.isSafeInteger(value) && value >= 0;
@@ -23,7 +25,7 @@ const Roster = (() => {
       ...(ARMY_INDEX[army].house ? {houseRules:true} : {})};
   }
   function add(raw, section, form) {
-    const choices = options(form).map((opt, i) => [opt.name, initial(opt), i]);
+    const choices = options(form).map((opt, i) => [opt.name, startingQuantity(opt), i]);
     const entry = {id: uuid(), section, name: form.name, choices};
     raw.entries.push(entry);
     return entry;
@@ -34,7 +36,7 @@ const Roster = (() => {
       (sum, opt, i) => sum + optionCost(opt, entry.counts[i], entry, roster), form.cost);
   }
   function startingCost(form, section, budget) {
-    const entry = {section, name: form.name, form, counts: options(form).map(initial)};
+    const entry = {section, name: form.name, form, counts: options(form).map(startingQuantity)};
     return entryCost(entry, {budget, entries:[entry]});
   }
   function decode(raw) {
