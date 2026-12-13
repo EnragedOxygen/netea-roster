@@ -19,7 +19,6 @@
     "space-marine-codex-astartes": "battlefield.webp",
     "chaos-space-marine-black-legion": "factions/chaos-space-marine.webp",
     "chaos-cultist-slaves-to-darkness": "factions/chaos-cultist.webp",
-    "ork-speed-freeks": "factions/ork.webp",
     "inquisition-ordo-xenos": "factions/inquisition.webp",
     "dark-eldar": "factions/dark-eldar.webp",
     necron: "factions/necron.webp",
@@ -128,13 +127,15 @@
     const [family, list] = info.title.split(" – ");
     return {group: list ? family : "NetEA Tournament Pack", name: list || family};
   }
+  function bannerFile(slug) {
+    return existingBanner[slug] || "armies/" + slug + ".webp";
+  }
   function renderAll() {
     const info = ARMY_INDEX[raw.army];
     const army = ARMIES.get(raw.army);
     const {group, name} = faction(info);
-    const art = existingBanner[raw.army] || "armies/" + raw.army + ".webp";
     const banner = document.querySelector(".banner");
-    banner.style.setProperty("--banner-image", 'url("assets/' + art + '")');
+    banner.style.setProperty("--banner-image", 'url("assets/' + bannerFile(raw.army) + '")');
     banner.classList.toggle("faction-art", raw.army !== defaultSlug);
     $("faction").textContent = group;
     $("army-name").textContent = name;
@@ -222,7 +223,9 @@
       if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
-        esc(slug) + '"><span>' + esc(name) + '</span><span class="subtle">' + date(info.date) + '</span></button>');
+        esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><img class="army-preview" src="assets/previews/' +
+        esc(bannerFile(slug)) + '" alt="" width="144" height="56" loading="lazy" decoding="async"><span>' +
+        esc(name) + '</span><span class="subtle">' + date(info.date) + '</span></button>');
     }
     $("army-options").innerHTML = html.join("") || '<p class="subtle">Армия не найдена.</p>';
   }

@@ -9,7 +9,6 @@ const retained = {
   "space-marine-codex-astartes": "battlefield.webp",
   "chaos-cultist-slaves-to-darkness": "factions/chaos-cultist.webp",
   "chaos-space-marine-black-legion": "factions/chaos-space-marine.webp",
-  "ork-speed-freeks": "factions/ork.webp",
   "inquisition-ordo-xenos": "factions/inquisition.webp",
   ...Object.fromEntries(["dark-eldar","necron","squat","tau","tyranid"].map(slug => [slug, "factions/" + slug + ".webp"]))
 };
@@ -44,8 +43,15 @@ async function checkBanner(page, slug) {
     );
     const covered = new Set();
     for (const slug of slugs) {
-      await page.locator('[data-act="choose"][data-army="' + slug + '"]').click();
+      const preview = page.locator('[data-army="' + slug + '"] .army-preview');
+      await preview.scrollIntoViewIfNeeded();
+      const previewSrc = await preview.evaluate(async img => {
+        await img.decode();
+        return img.src;
+      });
+      await preview.click();
       const src = await checkBanner(page, slug);
+      assert.equal(previewSrc, src.replace("/assets/", "/assets/previews/"));
       const bytes = src.startsWith("file:") ? await readFile(new URL(src)) : await (await page.request.get(src)).body();
       const hash = createHash("sha256").update(bytes).digest("hex");
       assert.ok(!covered.has(hash), "Shared banner for " + slug);
@@ -64,6 +70,16 @@ async function checkBanner(page, slug) {
     await checkBanner(page, roster.army);
     assert.ok(await chooser.isVisible());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await chooser.click();
+    await page.locator("#army-search").fill("Feral Orks");
+    const match = page.locator("#army-options .army-choice");
+    assert.equal(await match.count(), 1);
+    assert.equal(await match.getAttribute("aria-current"), "true");
+    await match.locator("img").evaluate(img => img.decode());
+    assert.ok(await page.locator("dialog").evaluate(node => node.scrollWidth <= node.clientWidth));
+    await page.locator("#army-search").fill("no-such-list");
+    assert.equal(await match.count(), 0);
+    await page.locator('[data-act="close"]').click();
     await page.locator("#save-roster").click();
     await page.goto(url);
     await page.reload();
