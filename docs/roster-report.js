@@ -6,15 +6,18 @@ const RosterReport = (() => {
   const styles = {
     h1:[22,0,6], h2:[15,13,4], h3:[12,10,3], h4:[10,8,2], p:[10,0,4], small:[9,0,3]
   };
+  const bandFill = "#dbe8e2", bandEdge = "#31594e";
   const css = `
 .roster-report{font:15px/1.45 system-ui,sans-serif;color:#172125;overflow-wrap:anywhere}
 .roster-report :is(h1,h2,h3,h4){line-height:1.2;break-after:avoid}
 .roster-report h1{font:700 1.8em/1.2 system-ui,sans-serif;text-shadow:none;margin:0 0 .25em}.roster-report h2{font-size:1.25em;border-bottom:1px solid #94aaa2;padding-bottom:.2em;margin:1.3em 0 .4em}
 .roster-report h3{font-size:1.1em;margin:1em 0 .2em}.roster-report h4{font-size:1em;margin:.7em 0 .2em}
+.roster-report .formation-heading{background:${bandFill};border-inline-start:4px solid ${bandEdge};padding:.35em .65em;margin:1.1em 0 .45em;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .roster-report p{margin:0 0 .3em;white-space:pre-line}.roster-report .small{font-size:.9em;color:#3e5551}
 .roster-report table{width:100%;border-collapse:collapse;font-size:.92em;margin:.3em 0 .7em;table-layout:fixed}
 .roster-report th,.roster-report td{text-align:left;vertical-align:top;padding:.26em .4em;border-bottom:1px solid #cdd7d2}
 .roster-report th{background:#edf1ef}.roster-report thead{display:table-header-group}.roster-report tr{break-inside:avoid}
+.roster-report .unit-stats{break-inside:avoid}.roster-report .unit-stats caption{text-align:start;font-weight:700;font-size:1.08em;padding:.5em 0 .15em;break-after:avoid}
 .roster-report a{color:inherit}.roster-report.indented .nested{margin-inline-start:.85em}
 @media print{.roster-report{font-size:10pt}} `;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -25,7 +28,7 @@ const RosterReport = (() => {
     const info = ARMY_INDEX[roster.army];
     const blocks = [];
     const line = (kind, text, nested = false) => { if (text) blocks.push({kind,text,nested}); };
-    const table = (heads, rows) => { if (rows.length) blocks.push({kind:"table",heads,rows,nested:true}); };
+    const table = (heads, rows, caption) => { if (rows.length) blocks.push({kind:"table",heads,rows,caption,nested:true}); };
     function link(label, url) {
       if (prefs.references && url) blocks.push({kind:"link",text:label,url,nested:true});
     }
@@ -67,8 +70,7 @@ const RosterReport = (() => {
     }
     function profile(p) {
       const start=blocks.length;
-      line("h4",p.name,true);
-      table(["Type","Speed","Armour","CC","FF"],[[p.type,p.speed,p.armour,p.cc,p.ff]]);
+      table(["Type","Speed","Armour","CC","FF"],[[p.type,p.speed,p.armour,p.cc,p.ff]],p.name);
       const weaponNotes=p.weapons.some(row=>row[3]);
       table(weaponNotes?["Weapon","Range","Firepower","Notes"]:["Weapon","Range","Firepower"],
         p.weapons.map(([weapon,range,attack,notes])=>weaponNotes?[weapon,range,attack,notes || ""]:[weapon,range,attack]));
@@ -107,7 +109,7 @@ const RosterReport = (() => {
       if (full) line("h2",catalogueText(section)+price(total));
       for (const {i,copies} of groups) {
         const e = copies[0];
-        line("h3",(i+1)+". "+Roster.groupName(copies,prefs.custom!=="none")+price(e.total*copies.length));
+        blocks.push({kind:"h3",formation:true,text:(i+1)+". "+Roster.groupName(copies,prefs.custom!=="none")+price(e.total*copies.length)});
         line("p",Roster.composition(e,roster),true);
         if (prefs.custom === "both") line("p",e.description,true);
         if (prefs.costs === "all") {
@@ -169,10 +171,11 @@ const RosterReport = (() => {
     const cells = (row,tag)=>row.map(c=>"<"+tag+">"+esc(c)+"</"+tag+">").join("");
     const markup = blocks.map(b=>{
       const lang=b.english ? ' lang="en" translate="no"' : "";
-      if (b.kind === "table") return "<table"+lang+">"+(b.heads.length?"<thead><tr>"+cells(b.heads,"th")+"</tr></thead>":"")+"<tbody>"+
+      if (b.kind === "table") return "<table"+lang+(b.caption?' class="unit-stats"><caption>'+esc(b.caption)+"</caption>":">")+(b.heads.length?"<thead><tr>"+cells(b.heads,"th")+"</tr></thead>":"")+"<tbody>"+
         b.rows.map(r=>"<tr>"+cells(r,"td")+"</tr>").join("")+"</tbody></table>";
       const tag = ["link","small"].includes(b.kind) ? "p" : b.kind;
-      return "<"+tag+lang+' class="'+(b.nested?"nested ":"")+(b.kind==="small"?"small":"")+'">'+(b.kind==="link" ?
+      const className=[b.formation && "formation-heading",b.nested && "nested",b.kind==="small" && "small"].filter(Boolean).join(" ");
+      return "<"+tag+lang+' class="'+className+'">'+(b.kind==="link" ?
         '<a href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.text)+"</a>" : esc(b.text))+"</"+tag+">";
     }).join("\n");
     return '<article class="roster-report'+(prefs.indent?" indented":"")+'">'+markup+"</article>";
@@ -185,17 +188,19 @@ const RosterReport = (() => {
     const md=format==="md", bb=format==="bbcode";
     const escapeText = value => md ? String(value).replace(/[\\`*_{}\[\]<>|]/g,"\\$&") :
       bb ? String(value).replaceAll("[","&#91;").replaceAll("]","&#93;") : String(value);
+    const heading=(level,title)=>md?"#".repeat(level)+" "+title:bb?"[b]"+title+"[/b]":title;
     return blocks.map(b=>{
       const indent=prefs.indent && b.nested ? (md?"  ":"   ") : "";
       if (b.kind==="table") {
         const rows=[...b.rows], head=b.heads;
         if(md && head.length) rows.unshift(head,head.map(()=>"---"));
         else if(head.length) rows.unshift(head);
-        return rows.map(row=>indent+(md?"| ":"")+row.map(escapeText).join(" | ")+(md?" |":"")).join("\n");
+        const caption=b.caption?"\n"+heading(4,escapeText(b.caption))+"\n":"";
+        return caption+rows.map(row=>indent+(md?"| ":"")+row.map(escapeText).join(" | ")+(md?" |":"")).join("\n");
       }
       const val=escapeText(b.text);
       if (b.kind==="link") return md?"["+val+"]("+b.url+")":bb?"[url="+b.url+"]"+val+"[/url]":indent+val+" · "+b.url;
-      if (/^h\d$/.test(b.kind)) return (b.kind==="h1"?"":"\n")+(md?"#".repeat(Number(b.kind[1]))+" "+val:bb?"[b]"+val+"[/b]":val);
+      if (/^h\d$/.test(b.kind)) return (b.kind==="h1"?"":"\n")+heading(Number(b.kind[1]),val);
       return bb && prefs.indent && b.nested ? "[indent]"+val+"[/indent]" : indent+val;
     }).join("\n");
   }
@@ -214,20 +219,31 @@ const RosterReport = (() => {
     await pdfLibrary;
     const content=blocks.map(b=>{
       const left=prefs.indent && b.nested ? 8 : 0;
+      if (b.formation) {
+        return {table:{widths:["*"],body:[[{text:b.text,fontSize:12,bold:true,fillColor:bandFill}]]},
+          layout:{hLineWidth:()=>0,vLineWidth:i=>i===0?3:0,vLineColor:()=>bandEdge,
+            paddingLeft:()=>7,paddingRight:()=>7,paddingTop:()=>4,paddingBottom:()=>4},margin:[0,10,0,4]};
+      }
       if(b.kind==="table") {
         const cols=Math.max(b.heads.length,...b.rows.map(r=>r.length));
         const body=(b.heads.length?[b.heads,...b.rows]:b.rows).map((row,i)=>Array.from({length:cols},(_,j)=>({
           text:row[j] ?? "",bold:!!b.heads.length && i===0,fillColor:b.heads.length && i===0?"#edf1ef":null
         })));
-        return {table:{headerRows:b.heads.length?1:0,widths:Array(cols).fill("*"),body},layout:"lightHorizontalLines",fontSize:8.5,margin:[left,1,0,5]};
+        const grid={table:{headerRows:b.heads.length?1:0,widths:Array(cols).fill("*"),body},layout:"lightHorizontalLines",fontSize:8.5,margin:[left,1,0,5]};
+        if (b.caption) return {unbreakable:true,stack:[{text:b.caption,bold:true,fontSize:10,margin:[left,8,0,2]},grid]};
+        return grid;
       }
       const [fontSize,top,bottom]=styles[b.kind] || styles.small;
       return {text:b.text,fontSize,bold:b.kind.startsWith("h"),margin:[left,top,0,bottom],...(b.kind==="link"?{link:b.url,color:"#25594b"}:{})};
     });
     const definition={info:{title:blocks[0].text,creator:"Wargames Siberia"},pageSize:"A4",pageMargins:[40,38,40,42],content,
       footer:(n,total)=>({text:n+" / "+total,alignment:"right",fontSize:8,margin:[0,12,40,0]}),
-      pageBreakBefore:(node,following)=>!!node.headlineLevel && following.length===0};
-    for (let i=0;i<blocks.length;i++) if (/^h\d$/.test(blocks[i].kind)) content[i].headlineLevel=Number(blocks[i].kind[1]);
+      // The cells of a heading bar are PDF nodes too. Only report blocks count as following content.
+      pageBreakBefore:(node,following,next)=>!!node.headlineLevel && !following.some(n=>n.id) && next.some(n=>n.id)};
+    for (const [i,node] of content.entries()) {
+      node.id="block-"+i;
+      if (/^h\d$/.test(blocks[i].kind)) node.headlineLevel=Number(blocks[i].kind[1]);
+    }
     return new Promise(resolve=>window.pdfMake.createPdf(definition).getBlob(resolve));
   }
   return {defaults,css,build,html,documentHtml,text,pdf};
