@@ -80,7 +80,7 @@
   }
   // Give copied and exported links a fresh preview key when the social card changes.
   const entryUrl = new URL(location.href);
-  if (["http:", "https:"].includes(entryUrl.protocol)) {
+  if (["http:", "https:"].includes(entryUrl.protocol) && !RosterShare.matches(entryUrl.hash)) {
     if (entryUrl.pathname.endsWith("/")) entryUrl.pathname += "index.html";
     entryUrl.searchParams.set("preview", "squirrel");
     if (entryUrl.href !== location.href) history.replaceState(history.state, "", entryUrl);
@@ -115,7 +115,7 @@
     $("storage-warning").hidden = false;
   }
   function clearSharedLink() {
-    if (location.hash.startsWith("#roster=")) history.replaceState(null, "", location.pathname + location.search);
+    if (RosterShare.matches(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   }
   function saveRoster() {
     const saved = Roster.portable(raw, roster);
@@ -460,25 +460,16 @@
     dialog.querySelector('[data-act="report-download"]').textContent=t("Скачать")+" "+({html:"HTML",md:"Markdown",txt:"TXT",bbcode:"BBCode"}[reportFormat]);
   }
   function shareUrl() {
-    // Keep form and option names so catalogue reordering does not alter a shared list.
-    const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget, ...(roster.houseRules ? {houseRules:true} : {}),
-      entries:roster.entries.map(entry => ({section:entry.section, name:entry.name,
-        ...(entry.customName ? {customName:entry.customName} : {}), ...(entry.description ? {description:entry.description} : {}),
-        choices:Roster.options(entry.form).flatMap((opt, i) =>
-          !opt.legacyQuantity && entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
-    const bytes = new TextEncoder().encode(JSON.stringify(payload));
-    const encoded = Array.from(bytes, b => String.fromCharCode(b)).join("");
     const url = new URL(location.href);
-    url.hash = "roster=" + btoa(encoded).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+    url.pathname=url.pathname.replace(/\/index\.html$/,"/");
+    url.search="";
+    url.hash=RosterShare.encode(raw,roster);
     return url.href;
   }
   function readShared() {
-    if (!location.hash.startsWith("#roster=")) return;
+    if (!RosterShare.matches(location.hash)) return;
     try {
-      const hash = location.hash.slice(8);
-      if (hash.length > 2000000) throw new Error(t("Слишком длинная ссылка."));
-      const bytes = Uint8Array.from(atob(hash.replaceAll("-","+").replaceAll("_","/")), c => c.charCodeAt(0));
-      const item = JSON.parse(new TextDecoder().decode(bytes));
+      const item = RosterShare.decode(location.hash);
       item.id = Roster.uuid();
       for (const entry of item.entries) entry.id = Roster.uuid();
       Roster.decode(item);
@@ -582,9 +573,12 @@
       }
     }
     if (act === "share") {
+      let url;
+      try { url=shareUrl(); }
+      catch (error) { notice(error.message); return; }
       open("share",t("Ссылка на ростер"),'<p class="subtle">' + t("Игрок с доступом к сайту откроет копию текущего состава.") + '</p><textarea id="share-url" class="export-copy" aria-label="' + t("Ссылка на ростер") + '" readonly></textarea>' +
         '<div class="dialog-actions">' + linkBtn("copy-link",t("Копировать ссылку"),"primary") + '</div>');
-      $("share-url").value = shareUrl();
+      $("share-url").value = url;
       $("share-url").select();
     }
     if (act === "copy-link") {

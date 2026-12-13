@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {runInContext, createContext} from "node:vm";
 
 const dist = new URL("../docs/", import.meta.url);
-const context = createContext({navigator:{language:"ru-RU"}});
+const context = createContext({navigator:{language:"ru-RU"},TextEncoder,TextDecoder,atob,btoa});
 const html = readFileSync(new URL("index.html", dist), "utf8");
 for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   const src = new URL(file, dist);
@@ -11,6 +12,29 @@ for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
 }
 const {ARMIES, ARMY_INDEX, Roster, RosterReference, REFERENCE_DATA, referenceResolvers} =
   runInContext("({ARMIES, ARMY_INDEX, Roster, RosterReference, REFERENCE_DATA, referenceResolvers})", context);
+const {RosterShare,SHARE_NAMES_V1} = runInContext("({RosterShare,SHARE_NAMES_V1})",context);
+// Reordering previously published codes would silently change the formations in old links.
+assert.equal(createHash("sha256").update(JSON.stringify(SHARE_NAMES_V1.slice(0,1438))).digest("hex"),
+  "5244d43581695fa8b1a66480fb2ff99d44949e3bf10d9cb840259beaee6f43dd");
+function openLink(hash) {
+  const raw=RosterShare.decode(hash);
+  raw.entries.forEach(e=>{e.id=Roster.uuid();});
+  return Roster.decode(raw);
+}
+const publishedLink="#r1=10c.3uw.MjAyNi0wMi0wNA.0KLQtdGB0YIg8J-Qv--4jw.1~mp.xd.72,rp!0.0KDQvtGC0LA7IOKEljE.0J7Qv9GG0LjQuDogLiB-ICwgISAj~mp.xd.rp!0~0";
+const linked=RosterShare.decode(publishedLink);
+assert.equal(linked.title,"Тест 🐿️");
+assert.equal(linked.budget,5000);
+assert.equal(linked.houseRules,true);
+assert.equal(linked.entries[0].customName,"Рота; №1");
+assert.equal(linked.entries[0].description,"Опции: . ~ , ! #");
+assert.deepEqual(linked.entries[0],linked.entries[2]);
+assert.equal(linked.entries[1].customName,undefined);
+assert.equal(openLink(publishedLink).total,900);
+assert.equal(RosterShare.encode(linked,openLink(publishedLink)),publishedLink);
+const oldLink="#roster="+Buffer.from(JSON.stringify(linked)).toString("base64url");
+assert.equal(openLink(oldLink).total,900);
+assert.throws(()=>openLink(publishedLink+"~z"));
 assert.deepEqual([...ARMIES.keys()].sort(), Object.keys(ARMY_INDEX).sort());
 assert.deepEqual([...referenceResolvers.keys()].sort(), Object.keys(ARMY_INDEX).sort());
 assert.deepEqual(Object.keys(REFERENCE_DATA.armies).sort(), Object.keys(ARMY_INDEX).sort());
@@ -38,6 +62,9 @@ for (const [slug, army] of ARMIES) {
       const base = Roster.create(slug);
       Roster.add(base, section.name, form);
       const roster = Roster.decode(base);
+      const shared = openLink(RosterShare.encode(base,roster));
+      assert.deepEqual(shared.entries[0].counts,roster.entries[0].counts,form.name);
+      assert.equal(shared.total,roster.total);
       const imported = Roster.decode(JSON.parse(JSON.stringify(base)));
       assert.equal(imported.total, roster.total);
       assert.equal(Roster.startingCost(form, section.name, base.budget), roster.total);

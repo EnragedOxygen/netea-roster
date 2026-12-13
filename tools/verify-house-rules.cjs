@@ -43,9 +43,8 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     if(await page.locator('[data-act="share"]').count()){
       await act("share").click();
       const shared=await page.locator("#share-url").inputValue();
-      const payload=JSON.parse(Buffer.from(new URL(shared).hash.slice(8),"base64url").toString("utf8"));
-      assert.equal(payload.houseRules,true);
       await page.goto(shared); await page.locator(".roster-row").waitFor();
+      assert.ok(await page.locator("#house-label").isVisible());
     } else await close();
     record.houseRules=false;
     await page.locator("#import-file").setInputFiles({name:"mixed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(record))});
