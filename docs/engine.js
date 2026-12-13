@@ -13,9 +13,30 @@ const Roster = (() => {
   const options = form => form.options || [];
   const initial = opt => opt.initial ?? opt.min ?? 0;
   // Compact shared rosters omit counts equal to initial. New purchases can use a different loadout.
-  const startingQuantity = opt => opt.startingQty ?? initial(opt);
+  const startingQuantity = opt => opt.equipment ? 0 : initial(opt);
+  const bound = (value,e) => typeof value === "function" ? value(e) : value;
+  // Earlier catalogues stored only replacements for the first weapon. Recover the
+  // implied quantity when reading those records. New records store every selection.
+  function explicitWeapons(group,required,choices) {
+    return choices.map((opt,i)=>({...opt,cost:0,equipment:true,group,groupMin:required,groupMax:required,
+      ...(typeof required==="function" ? {limit:required} : {max:required}),
+      ...(i===0 ? {legacyQuantity:e=>Math.max(0,bound(required,e)-e.form.options.reduce(
+        (sum,o,j)=>sum+(o.group===group && o.name!==opt.name ? e.counts[j] : 0),0))} : {})}));
+  }
   const optionCost = (opt, qty, entry, roster) => opt.price ? opt.price(qty, entry, roster) : qty * (opt.cost || 0);
   const maximum = (opt, entry, roster) => opt.limit ? opt.limit(entry, roster) : opt.max ?? 1;
+  function titanLegionCost(entry,roster) {
+    let total=entry.form.cost;
+    const remaining=new Map(), types=new Set();
+    options(entry.form).forEach((opt,i)=>{
+      const count=entry.counts[i];
+      total+=optionCost(opt,count,entry,roster);
+      if (!opt.weapon) return;
+      remaining.set(opt.group,(remaining.get(opt.group) ?? opt.groupMin)-count);
+      if (count) types.add(opt.weapon);
+    });
+    return total+(types.size===1 && [...remaining.values()].every(n=>n===0) ? 25 : 0);
+  }
   const number = value => Number.isSafeInteger(value) && value >= 0;
   function formFor(slug, section, name) {
     return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
@@ -62,7 +83,9 @@ const Roster = (() => {
         seen.add(index);
         counts[index] = qty;
       }
-      roster.entries.push({id: item.id, name: form.name, section: item.section, form, counts, messages: []});
+      const entry = {id: item.id, name: form.name, section: item.section, form, counts, messages: []};
+      opts.forEach((opt,i)=>{ if (opt.legacyQuantity && !seen.has(i)) counts[i]=opt.legacyQuantity(entry); });
+      roster.entries.push(entry);
       if (form.house || opts.some((o,i) => o.house && counts[i] > 0)) roster.houseRequired = true;
     }
     roster.houseRules = roster.houseRequired || raw.houseRules === true;
@@ -78,17 +101,19 @@ const Roster = (() => {
         const max = maximum(opt, entry, roster);
         const min = opt.min ?? 0;
         if (counts[i] < min || counts[i] > max || (counts[i] - min) % (opt.step || 1) !== 0)
-          entry.messages.push(catalogueText(opt.name) + t(" — допустимое количество ") + min + "–" + max + (opt.step > 1 ? t(", шаг ") + opt.step : "") + ".");
+          entry.messages.push(catalogueText(opt.label || opt.name) + t(" — допустимое количество ") + min + "–" + max + (opt.step > 1 ? t(", шаг ") + opt.step : "") + ".");
         if (!opt.group) continue;
         if (!groups.has(opt.group)) groups.set(opt.group, {count: 0, min: 0, max: 1});
         const g = groups.get(opt.group);
+        if (opt.equipment) g.equipment = true;
         g.count += counts[i];
-        if (opt.groupMax !== undefined) g.max = opt.groupMax;
-        if (opt.groupMin !== undefined) g.min = opt.groupMin;
+        if (opt.groupMax !== undefined) g.max = bound(opt.groupMax,entry);
+        if (opt.groupMin !== undefined) g.min = bound(opt.groupMin,entry);
       }
       for (const [name, g] of groups) {
-        if (g.count < g.min || g.count > g.max) entry.messages.push(catalogueText(name) + t(" — выбрано ") + g.count + t(", требуется ") +
-          (g.min === g.max ? g.min : g.min + "–" + g.max) + ".");
+        if (g.count >= g.min && g.count <= g.max) continue;
+        const label = g.equipment && name !== "Оружие" ? catalogueText("Оружие") + " · " + catalogueText(name) : catalogueText(name);
+        entry.messages.push(label + t(" — выбрано ") + g.count + t(", требуется ") + (g.min === g.max ? g.min : g.min + "–" + g.max) + ".");
       }
       if (form.validate) entry.messages.push(...form.validate(entry, roster).map(catalogueText));
     }
@@ -154,5 +179,5 @@ const Roster = (() => {
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
+  return {displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, explicitWeapons, titanLegionCost, uuid};
 })();

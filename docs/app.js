@@ -357,14 +357,14 @@
             const w = opts[j].weapon, label = w.name + " · " + w.category;
             return '<option value="' + j + '"' + (e.counts[j] ? ' selected' : '') + '>' + esc(label) + '</option>';
           });
-          const empty = '<option value=""' + (opt.groupMin ? ' disabled' : '') + (selected.length ? '' : ' selected') + '>—</option>';
+          const empty = '<option value=""' + (selected.length ? '' : ' selected') + '>—</option>';
           return '<label class="edit-row mount-select"><span class="form-name">' + esc(opt.group) +
             '</span><select data-act="mount" data-opt="' + i + '" data-selected="' + (selected[0] ?? '') +
             '">' + empty + choices.join("") + '</select></label>';
         }
       }
       const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
-      const name = esc(catalogueText(opt.name));
+      const name = esc(catalogueText(opt.label || opt.name));
       const curCost = Roster.optionCost(opt, qty, e, roster);
       const label = opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
         opt.cost ? signed(opt.cost) + (max > 1 ? t(" / шт.") : "") : t("Без доплаты");
@@ -417,7 +417,7 @@
     const payload = {version:raw.version, title:raw.title, army:raw.army, revision:raw.revision, budget:raw.budget, ...(roster.houseRules ? {houseRules:true} : {}),
       entries:roster.entries.map(entry => ({section:entry.section, name:entry.name,
         choices:Roster.options(entry.form).flatMap((opt, i) =>
-          entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
+          !opt.legacyQuantity && entry.counts[i] === (opt.initial ?? opt.min ?? 0) ? [] : [[opt.name,entry.counts[i],i]])}))};
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
     const encoded = Array.from(bytes, b => String.fromCharCode(b)).join("");
     const url = new URL(location.href);

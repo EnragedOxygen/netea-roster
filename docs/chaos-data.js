@@ -70,7 +70,7 @@
       } else if (name === 'Dreadclaws' || name === 'Drop Pods') {
         extra.push(name + ' (' + e.form.podPassengers(e) + ' юн.)');
       } else {
-        const [to, from] = name.replace(/^\+ /, '').split(' вместо ');
+        const [to, from] = (opt.label || name).replace(/^\+ /, '').split(' вместо ');
         addTerms(to, n);
         if (from) addTerms(name === 'Saim-Hann Vyper вместо Jetbike' ? 'Saim-Hann Jetbikes' : from, -n);
       }
@@ -167,11 +167,12 @@
       form('Windrider','6 Jetbikes',200,[opt('Vyper вместо Jetbike',0,6)]));
     const air = 'Spacecraft, Aircraft & Titans';
     const fleet = [form('Nightwings','3 Nightwing Interceptors',300)];
-    if (!saim) fleet.push(form('Phantom','1 Phantom Titan, 2 Titan Pulsars',750,[opt('Power Fist вместо Titan Pulsar',0)]));
+    const titanArm=Roster.explicitWeapons('Оружие',1,[{name:'Titan Pulsar'},{name:'Power Fist вместо Titan Pulsar',label:'Titan Power Fist'}]);
+    if (!saim) fleet.push(form('Phantom','1 Phantom Titan, Titan Pulsar',750,titanArm));
     fleet.push(form('Phoenix','3 Phoenix Bombers',325),form('Revenants','2 Revenant Titans',650),
       unique('Spacecraft','1 Wraithship',150,[opt('Dragonship вместо Wraithship',150),opt('Pin-Point вместо Orbital Bombardment',0)]),
       form('Vampire',saim ? '1 Vampire Hunter' : '1 Vampire Raider',saim ? 275 : 200));
-    if (!saim) fleet.push(unique('Warlock','1 Warlock Titan, Psychic Lance, Titan Pulsar',850,[opt('Power Fist вместо Titan Pulsar',0)]));
+    if (!saim) fleet.push(unique('Warlock','1 Warlock Titan, Psychic Lance',850,titanArm));
     registerArmy('eldar-'+craft,{
       sections:[section('Warhosts',host),section('Troupes',troupes,'До '+troupesPerHost+' на Warhost.'),
         section(air,fleet,'До трети лимита армии.'),

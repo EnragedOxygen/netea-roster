@@ -104,10 +104,11 @@ for (const [name,base,carapace] of [["Reaver",550,1],["Warlord",675,2]]) {
   const starter = Roster.decode(raw);
   assert.equal(Roster.startingCost(form,section,raw.budget),base);
   assert.equal(starter.total,base);
-  assert.equal(Roster.problems(starter).length,0);
+  assert.ok(starter.entries[0].messages.length);
   const free = {"Руки · Plasma Blastgun":2,"Карапас · Vulcan Mega-Bolter":carapace};
-  assert.deepEqual(Object.fromEntries(item.choices.filter(([,qty])=>qty)),free);
-  const rearmed = build(skitarii,[[name,{"Руки · Plasma Blastgun":1,"Руки · Apocalypse Missile Launcher":1,"Veteran Princeps":1}]]);
+  assert.deepEqual(Object.fromEntries(item.choices.filter(([,qty])=>qty)),{});
+  assert.equal(build(skitarii,[[name,free]]).problems.length,0);
+  const rearmed = build(skitarii,[[name,{...free,"Руки · Plasma Blastgun":1,"Руки · Apocalypse Missile Launcher":1,"Veteran Princeps":1}]]);
   assert.equal(rearmed.total,base+50);
   assert.equal(rearmed.problems.length,0);
   // Pre-change links omit the default missile launchers. Explicit old JSON and those links must agree.
@@ -116,11 +117,55 @@ for (const [name,base,carapace] of [["Reaver",550,1],["Warlord",675,2]]) {
   assert.equal(Roster.decode(raw).total,previous);
   item.choices=form.options.map((o,i)=>[o.name,o.initial ?? 0,i]);
   assert.equal(Roster.decode(JSON.parse(JSON.stringify(raw))).total,previous);
-  assert.equal(build(skitarii,[[name]],base*3).problems.length,0);
-  assert.ok(build(skitarii,[[name]],base*3-1).problems.length);
+  assert.equal(build(skitarii,[[name,free]],base*3).problems.length,0);
+  assert.ok(build(skitarii,[[name,free]],base*3-1).problems.length);
 }
-assert.equal(build(leg,[["Emperor"],["Warhound Pack"]]).total,1775);
-assert.equal(build(leg,[["Emperor"],["Warhound Pack",{"Warhound II · Inferno Gun":1,"Warhound II · Plasma Blastgun":1}]]).total,1750);
+const dualHounds={"Warhound I · Inferno Gun":2,"Warhound II · Inferno Gun":2};
+assert.equal(build(leg,[["Emperor"],["Warhound Pack"]]).total,1750);
+assert.ok(build(leg,[["Emperor"],["Warhound Pack"]]).problems.length);
+assert.equal(build(leg,[["Emperor"],["Warhound Pack",dualHounds]]).total,1775);
+assert.equal(build(leg,[["Emperor"],["Warhound Pack",{...dualHounds,"Warhound II · Inferno Gun":1,"Warhound II · Plasma Blastgun":1}]]).total,1750);
+const equippedReaver={"Руки · Apocalypse Missile Launcher":2,"Карапас · Apocalypse Missile Launcher":1};
+assert.equal(build(leg,[["Reaver"]]).total,550);
+assert.equal(build(leg,[["Reaver",{"Руки · Apocalypse Missile Launcher":1}]]).total,575);
+assert.equal(build(leg,[["Reaver",equippedReaver]]).total,650);
+assert.equal(build(skitarii,[["Reaver",equippedReaver]]).total,625);
+assert.equal(build(leg,[["Reaver",{...equippedReaver,"Карапас · Apocalypse Missile Launcher":0,"Карапас · Laser Burner":1}]]).total,600);
+for (const [slug,army] of ARMIES) for (const section of army.sections) for (const form of section.forms) {
+  if (!Roster.options(form).some(o=>o.equipment && Number(o.groupMin)>0)) continue;
+  const raw=Roster.create(slug);
+  const item=Roster.add(raw,section.name,form);
+  const fresh=Roster.decode(raw).entries[0];
+  assert.ok(fresh.messages.length,slug+"/"+form.name);
+  assert.ok(fresh.form.options.every((o,i)=>!o.equipment || !fresh.counts[i]));
+  // Old compact links omitted the original first-choice loadout.
+  item.choices=[];
+  assert.equal(Roster.decode(raw).entries[0].messages.length,0,slug+"/"+form.name);
+}
+function loadout(slug,name,choices) {
+  const section=ARMIES.get(slug).sections.find(s=>s.forms.some(f=>f.name===name));
+  const raw=Roster.create(slug);
+  const item=Roster.add(raw,section.name,Roster.formFor(slug,section.name,name));
+  if (choices) item.choices=choices;
+  return Roster.decode(raw).entries[0];
+}
+assert.ok(!loadout(codex,"Reaver").messages.length);
+assert.ok(!loadout(leg,"Emperor").messages.length);
+assert.ok(!loadout("eldar-biel-tan","Revenants").messages.length);
+assert.equal(build(leg,[["Emperor",{"Imperator → Warmonger":1}]]).problems.length,1);
+assert.equal(build(leg,[["Emperor",{"Imperator → Warmonger":1,"Barrage Missile":4,"Warmonger · Barrage Missile → Warp":4}]]).problems.length,0);
+const oldMissiles=loadout(leg,"Emperor",[["Imperator → Warmonger",1],["Warmonger · Barrage Missile → Warp",3]]);
+assert.equal(oldMissiles.counts[oldMissiles.form.options.findIndex(o=>o.name==="Barrage Missile")],5);
+assert.ok(!oldMissiles.messages.length);
+assert.ok(loadout("ork-feral-orks","Steam Gargant").messages.length);
+const oldSteam=loadout("ork-feral-orks","Steam Gargant",[["Big",1],["Soopagun → Mega-Choppa",1]]);
+assert.equal(oldSteam.counts[oldSteam.form.options.findIndex(o=>o.name==="Soopagun")],3);
+assert.ok(!oldSteam.messages.length);
+assert.ok(loadout("ork-war-horde","Mekboy Stompamob").messages.length);
+assert.ok(!loadout("ork-war-horde","Warband").messages.length);
+assert.ok(loadout("tyranid","Hierophant Bio-Titan").messages.length);
+assert.equal(build("tyranid",[["Hierophant Bio-Titan",{Razorclaw:2}]]).problems.filter(m=>m.includes("Оружие")).length,0);
+assert.match(build("eldar-biel-tan",[["Phantom",{"Power Fist вместо Titan Pulsar":1}]]).text,/1 × Titan Pulsar, 1 × Titan Power Fist/);
 const warband = build("ork-war-horde",[["Warband",{Big:1,Warlord:1}]]);
 assert.equal(warband.total,350);
 assert.match(warband.text,/12 × Boyz/);
@@ -165,55 +210,69 @@ const allied = Roster.create(black);
 Roster.add(allied,ttl,Roster.formFor(black,ttl,reaverK));
 assert.ok(Roster.decode({...allied,houseRules:false}).houseRequired);
 assert.throws(()=>Roster.decode({...allied,army:children}));
-assert.deepEqual([...build(black,[[lord]],3000).problems],[]);
-assert.ok(build(black,[[lord]],2999).problems.some(m=>m.includes("one third")));
-assert.ok(build(black,[[lord],[skull]],9000).problems.some(m=>m.includes("maximum one Chaos Emperor")));
+// These cases test marks, upgrades and allied caps using explicitly equipped Titans.
+function equipped(army,entries,budget) {
+  return build(army,entries.map(([name,choices])=>{
+    const f=Roster.formFor(army,ttl,name);
+    const weapons={};
+    for (const o of f?.options || []) {
+      if (!o.equipment) continue;
+      const expected=o.group.includes("Carapace") ? "Havoc Barrage Missiles" :
+        f.ttlMark==="Khorne" && f.ttlClass==="Warhound" && o.group.includes("Right arm") ? "Death Storm" : "Chaos Reaper Mega Bolter";
+      if (o.weapon.name===expected) weapons[o.name]=1;
+    }
+    return [name,{...weapons,...choices}];
+  }),budget);
+}
+assert.deepEqual([...equipped(black,[[lord]],3000).problems],[]);
+assert.ok(equipped(black,[[lord]],2999).problems.some(m=>m.includes("one third")));
+assert.ok(equipped(black,[[lord],[skull]],9000).problems.some(m=>m.includes("maximum one Chaos Emperor")));
 for (const [slug,allowed] of [["chaos-space-marine-red-corsairs",2250],[children,2250],["chaos-space-marine-iron-warriors",2250],[black,2250]]) {
   const entries = [[herald],["Hell Blades"]];
-  assert.equal(build(slug,entries,allowed).problems.length,0);
-  assert.ok(build(slug,entries,allowed-1).problems.some(m=>m.includes("Traitor Titan Legions") && m.includes("one third")));
+  assert.equal(equipped(slug,entries,allowed).problems.length,0);
+  assert.ok(equipped(slug,entries,allowed-1).problems.some(m=>m.includes("Traitor Titan Legions") && m.includes("one third")));
 }
 const mixedCap = [[herald],["Hell Blades"],["Ravager"]];
-assert.equal(build("chaos-space-marine-iron-warriors",mixedCap,4200).problems.length,0);
-assert.ok(build("chaos-space-marine-iron-warriors",mixedCap,4199).problems.some(m=>m.includes("one third")));
+assert.equal(equipped("chaos-space-marine-iron-warriors",mixedCap,4200).problems.length,0);
+assert.ok(equipped("chaos-space-marine-iron-warriors",mixedCap,4199).problems.some(m=>m.includes("one third")));
 const coven = ["Coven",{"Chaos Undivided":0,"Slaanesh":1,"Arch-Heretic":1}];
 for(const slug of [cult,"chaos-cultist-slaves-to-darkness"]){
-  assert.equal(build(slug,[coven,[reviler]],1650).problems.length,0);
-  assert.ok(build(slug,[coven,[reviler]],1649).problems.some(m=>m.includes("1/3")));
-  assert.ok(build(slug,[coven,[reaverK]]).problems.some(m=>m.includes("Khorne")));
+  assert.equal(equipped(slug,[coven,[reviler]],1650).problems.length,0);
+  assert.ok(equipped(slug,[coven,[reviler]],1649).problems.some(m=>m.includes("1/3")));
+  assert.ok(equipped(slug,[coven,[reaverK]]).problems.some(m=>m.includes("Khorne")));
 }
-assert.ok(build(cult,[coven,[herald],["Thunderbolt Squadron"]]).problems.some(m=>m.includes("Support Coven")));
-assert.equal(build("chaos-cultist-slaves-to-darkness",[coven,[herald],[reviler]],3300).problems.length,0);
-assert.ok(build(black,[[reaverK],[reviler]],5000).problems.some(m=>m.includes("Eternal Animosity")));
-const scoutPair = build(black,[[pair,{"Titan 2 · Left arm · Chaos Reaper Mega Bolter":0,"Titan 2 · Left arm · Ursus Claw":1}]]);
+assert.ok(equipped(cult,[coven,[herald],["Thunderbolt Squadron"]]).problems.some(m=>m.includes("Support Coven")));
+assert.equal(equipped("chaos-cultist-slaves-to-darkness",[coven,[herald],[reviler]],3300).problems.length,0);
+assert.ok(equipped(black,[[reaverK],[reviler]],5000).problems.some(m=>m.includes("Eternal Animosity")));
+const scoutPair = equipped(black,[[pair,{"Titan 2 · Left arm · Chaos Reaper Mega Bolter":0,"Titan 2 · Left arm · Ursus Claw":1}]]);
 assert.equal(scoutPair.total,500);
 assert.equal(scoutPair.problems.length,0);
 assert.equal(scoutPair.memo.units.length,2);
 assert.ok(scoutPair.memo.units.some(p=>p.weapons.some(row=>row[0].includes("Ursus Claw"))));
-assert.ok(build(black,[[pair,{"Titan 1 · Right arm · Death Storm":0,"Titan 1 · Right arm · Chaos Reaper Mega Bolter":1}]]).problems.length);
+assert.ok(equipped(black,[[pair,{"Titan 1 · Right arm · Death Storm":0,"Titan 1 · Right arm · Chaos Reaper Mega Bolter":1}]]).problems.length);
 for(const [unit,cost] of [["Questor",500],["Subjugator",400]]){
   const name=unit+" Titan · Slaanesh";
-  const result=build(children,[[name,{["+ "+unit+" Titan"]:1}]]);
+  const result=equipped(children,[[name,{["+ "+unit+" Titan"]:1}]]);
   assert.equal(result.total,cost);
   assert.ok(result.memo.initiative.get("2+").has(name));
 }
 const supportGun = {"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Beam Blaster":1};
-assert.ok(build(black,[[herald,supportGun]]).problems.length);
-assert.equal(build(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).total,575);
-assert.equal(build(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).problems.length,0);
+assert.ok(equipped(black,[[herald,supportGun]]).problems.length);
+assert.equal(equipped(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).total,575);
+assert.equal(equipped(black,[[herald,{...supportGun,"Eye of the Gods":1}]]).problems.length,0);
 const twoSupport={...supportGun,"Carapace 1 · Havoc Barrage Missiles":0,"Carapace 1 · Retlaxi Cyclone":1};
-assert.ok(build(black,[[forgelord,twoSupport]]).problems.some(m=>m.includes("Support weapons")));
+assert.ok(equipped(black,[[forgelord,twoSupport]]).problems.some(m=>m.includes("Support weapons")));
 const noScout={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Chaos Plasma Cremator":1,
   "Right arm · Chaos Reaper Mega Bolter":0,"Right arm · Chaos Plasma Cremator":1,"Tail 1 · Razor Tail":1};
-assert.ok(build(black,[[herald,noScout]]).problems.some(m=>m.includes("non-tail")));
+assert.ok(equipped(black,[[herald,noScout]]).problems.some(m=>m.includes("non-tail")));
 const crossMark={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Doom Fist":1};
-assert.ok(build(black,[[forgelord,crossMark]]).problems.length);
-assert.equal(build(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1}]]).problems.length,0);
-assert.ok(build(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1,"Head 1 · Plague Maw":1}]]).problems.length);
+assert.ok(equipped(black,[[forgelord,crossMark]]).problems.length);
+assert.equal(equipped(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1}]]).problems.length,0);
+assert.ok(equipped(black,[[forgelord,{...crossMark,"Greater Daemon Possession":1,"Head 1 · Plague Maw":1}]]).problems.length);
 assert.equal(Roster.formFor(children,ttl,painlord).options.some(o=>o.name.includes("Doom Fist")),false);
 const exclusive={"Left arm · Chaos Reaper Mega Bolter":0,"Left arm · Chaos Plasma Furnace":1,"Greater Daemon Possession":1};
-assert.equal(build(children,[[painlord,exclusive]]).problems.length,0);
-const emperorCard=build(black,[[lord,{"Head 1 · Void Head":1}]]).memo.units[0];
+assert.equal(equipped(children,[[painlord,exclusive]]).problems.length,0);
+const emperorCard=equipped(black,[[lord,{"Head 1 · Void Head":1}]]).memo.units[0];
 assert.ok(emperorCard.notes.some(s=>s.includes("Void Shields: 9")));
 assert.ok(emperorCard.abilities.includes("Inspiring") && !emperorCard.abilities.includes("Supreme Commander"));
 assert.equal(Object.values(ARMY_INDEX).filter(a=>a.house).length,7);

@@ -95,7 +95,7 @@
     addOptions(bag, choices, ["Linked Neural Network", "Self-Reliant"]);
     for (const missile of ["Deathstrike", "Vortex", "Warp"])
       add(bag, missile + " Missile", qty(choices, "Warmonger · Barrage Missile → " + missile));
-    if (bag["Warmonger Class Titan"] > 0) add(bag, "Barrage Missile", 8 - ["Deathstrike", "Vortex", "Warp"].reduce((n, m) => n + (bag[m + " Missile"] || 0), 0));
+    add(bag, "Barrage Missile", qty(choices,"Barrage Missile"));
     add(bag, "Pin-point Attacks", qty(choices, "Orbital Bombardment → Pin-point Attacks"));
     add(bag, "Vanquisher", 2 * qty(choices, "Macharius Command · Vulcan Mega-Bolter → 2 Vanquisher"));
     if (entry.name === "Majoris") {

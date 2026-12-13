@@ -28,7 +28,7 @@
   const battlesuits=form("Heavy Battlesuit formation",{[shasel]:1},350,[
     ...picks("Heavy Battlesuits",heavy,3),...heavy.map(n=>up("Additional "+n,100,{[n]:1}))],{initiative:"1+",units:"1 Shas’el and any 3 XV104, XV107 or XV109 battlesuits"});
   const supremacy=form("KV139 Supremacy formation",{"KX139 Supremacy Suit":1},225,
-    picks("Primary weapon",["Heavy Rail Cannon","Nexus Missile Array","Pulse Ordnance Multi Driver"],1));
+    picks("Primary weapon",["Heavy Rail Cannon","Nexus Missile Array","Pulse Ordnance Multi Driver"],1).map(o=>({...o,equipment:true})));
   const caste=[["Razorshark Squadron","Razorshark Fighter",3,200],["Sunshark Squadron","Sunshark Bomber",2,200],
     ["Vior’la Assault Orca","Vior‘la Orca Dropship",1,150],["Spacecraft","Protector II Class Cruiser",1,225],["Manta Dropship","Manta",1,600]];
   army(key,[section(core,[fire,troopers,suits]),section(support,[battlesuits,form("KV128 Stormsurge formation",{"KX128 Stormsurge Battlesuit":2},250),

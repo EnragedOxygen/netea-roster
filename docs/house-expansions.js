@@ -37,18 +37,18 @@
       const additions=[...scoutGuns,...(isBattle?battleGuns:[]),...(f.name==="Warlord"?[["Arioch Power Claw",25]]:[])];
       for(const [name,cost] of additions) {
         if(f.options.some(o=>o.group===mount&&o.weapon===name))continue;
-        f.options.push(option(mount+" · "+name,cost,qty,{}, {weapon:name,group:mount,groupMin:qty,groupMax:qty,house:true,sourceUrl:url(titans)}));
+        f.options.push(option(mount+" · "+name,cost,qty,{}, {equipment:true,weapon:name,group:mount,groupMin:qty,groupMax:qty,house:true,sourceUrl:url(titans)}));
       }
     }
     f.reference=e=>nativeCards(e,isBattle?battle.name:scouts.name);
   }
 
   function mounts(group,names,qty) {
-    return picks(group,names.map(x=>x[0]),qty,qty,names.map(x=>x[1]),0,group+" · ").map((o,i)=>({...o,weapon:names[i][0]}));
+    return picks(group,names.map(x=>x[0]),qty,qty,names.map(x=>x[1]),0,group+" · ").map((o,i)=>({...o,equipment:true,weapon:names[i][2] || names[i][0]}));
   }
   function newTitans(allied) {
     const regular=battle.forms.find(f=>f.name==="Reaver"),warhound=scouts.forms.find(f=>f.name==="Warhound");
-    const weapons=(f,g)=>f.options.filter(o=>o.group===g).map(o=>[o.name.split(" · ").at(-1),o.cost]);
+    const weapons=(f,g)=>f.options.filter(o=>o.group===g).map(o=>[o.name.split(" · ").at(-1),o.cost,o.weapon]);
     const heavyArms=weapons(regular,"Руки"),carapace=weapons(regular,"Карапас"),lightArms=weapons(warhound,"Руки");
     return HOUSE_SOURCES[titans].tables[0].map(([title,units,price],index)=>{
       const name=title.replace(/^0-1 /,""), profile=[...profileSets[titans].keys()][index];
@@ -72,8 +72,7 @@
         return cards;
       };
       // Legio Gryphonicus charges a single-weapon surcharge on its configurable mounts.
-      f.costFn=e=>f.cost+opts.reduce((s,o,i)=>s+o.cost*e.counts[i],0)+
-        (new Set(opts.filter((o,i)=>o.weapon&&e.counts[i]).map(o=>o.weapon)).size===1?25:0);
+      f.costFn=Roster.titanLegionCost;
       return f;
     });
   }
@@ -82,11 +81,7 @@
     const sourceSection=battle.forms.includes(original)?battle.name:scouts.name;
     return {...original,options:opts,house:true,sourceUrl:ARMY_INDEX[legion].url,
       composition:e=>fleet.composition({...e,section:sourceSection}),
-      reference:e=>nativeCards(e,sourceSection),costFn:(e,r)=>{
-        const total=original.cost+opts.reduce((s,o,i)=>s+Roster.optionCost(o,e.counts[i],e,r),0);
-        const types=new Set(opts.filter((o,i)=>o.weapon&&e.counts[i]).map(o=>o.weapon));
-        return total+(types.size===1?25:0);
-      }};
+      reference:e=>nativeCards(e,sourceSection)};
   }
   function addSection(a,name,forms,countsAs,source) {
     for(const f of forms)f.countsAs=countsAs;

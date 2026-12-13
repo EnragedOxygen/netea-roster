@@ -48,27 +48,24 @@
   const scoutWeapons = [['Inferno Gun',0],['Plasma Blastgun',0],['Turbo-Laser Destructor',25],['Vulcan Mega-Bolter',0]];
   const titanUpgrades = titanLegion => [opt('Carapace Multilasers',50),...(titanLegion?[opt('Legate',50)]:[]),opt('Sacred Icon',50),opt('Veteran Princeps',25)];
   function titanForms(titanLegion) {
-    const missileChoices=['Deathstrike','Vortex','Warp'].map(n=>limited('Warmonger · Barrage Missile → '+n,0,e=>count(e,'Imperator → Warmonger')*8,8));
-    const emperor = form('Emperor','1 Imperator Class Titan',1250,[opt('Imperator → Warmonger',0,1,{note:'У Warmonger восемь Barrage Missiles с возможностью замены.'}),...missileChoices,...titanUpgrades(titanLegion)],{validate:e=>sum(e,missileChoices.map(o=>o.name))>8?['Warmonger несёт восемь ракет.']:[]});
+    const missileChoices=Roster.explicitWeapons('Warmonger',e=>count(e,'Imperator → Warmonger')*8,[
+      {name:'Barrage Missile'},...['Deathstrike','Vortex','Warp'].map(n=>({name:'Warmonger · Barrage Missile → '+n,label:n+' Missile'}))]);
+    const emperor = form('Emperor','1 Imperator Class Titan',1250,[opt('Imperator → Warmonger'),...missileChoices,...titanUpgrades(titanLegion)]);
     const titans = [['Reaver',550,2,1],['Warlord',675,2,2],['Warhound',275,2,0],['Warhound Pack',500,4,0]].map(([name,base,arms,carapace])=>{
       const isScout=!carapace, weapons=isScout?scoutWeapons:[...battleWeapons,...scoutWeapons];
       const opts=[];
-      const skitariiBattle = !titanLegion && !isScout;
-      function mount(label,qty,choices,starter=choices[0][0]) {
+      function mount(label,qty,choices) {
         choices.forEach(([n,c],i)=>opts.push(opt(label+' · '+n,c,qty,{group:label,groupMin:qty,groupMax:qty,initial:i===0?qty:0,
-          startingQty:n===starter?qty:0,weapon:n.startsWith('Support Missile')?'Support Missile':n})));
+          equipment:true,weapon:n.startsWith('Support Missile')?'Support Missile':n})));
       }
       const armChoices=weapons.filter(([n])=>n!=='Plasma Destructor'&&!n.startsWith('Support Missile'));
       if(arms===4){mount('Warhound I',2,armChoices);mount('Warhound II',2,armChoices);}
-      else mount('Руки',arms,armChoices,skitariiBattle?'Plasma Blastgun':undefined);
-      if(carapace)mount('Карапас',carapace,weapons,skitariiBattle?'Vulcan Mega-Bolter':undefined);
+      else mount('Руки',arms,armChoices);
+      if(carapace)mount('Карапас',carapace,weapons);
       opts.push(...(isScout?[opt('Veteran Princeps',25)]:titanUpgrades(titanLegion)));
       return form(name,(arms===4?'2 Warhound':'1 '+name)+' Class Titan'+(arms===4?'s':''),base,opts,titanLegion?{
         note:'Если на всю формацию выбран один тип оружия, к итогу добавляется 25 очков.',
-        costFn:e=>{
-          const types=new Set(opts.filter((o,i)=>o.weapon&&e.counts[i]).map(o=>o.weapon));
-          return base+opts.reduce((s,o,i)=>s+o.cost*e.counts[i],0)+(types.size===1?25:0);
-        }}:{});
+        costFn:Roster.titanLegionCost}:{});
     });
     return {battle:[emperor,...titans.slice(0,2)],scout:titans.slice(2)};
   }
@@ -167,7 +164,7 @@
     r=>[...slots(r,['Brotherhoods'],['Support Formations'],2),...cap(r,['War Engines'],3),...unique(r,'Grand Warlord','Living Ancestor')]);
 
   const tyrantChange='Hive Tyrant → 2 Tyranid Warriors',domChange='Hive Tyrant → Dominatrix';
-  const bioWeapons=['Bile Launcher','Bio-Titan Bio-Cannon','Cluster Spines','Pyro-Acid Spray','Razorclaw'].map((n,i)=>opt(n,0,i===4?2:1,{group:'Оружие',groupMin:2,groupMax:2,initial:i===4?2:0}));
+  const bioWeapons=['Bile Launcher','Bio-Titan Bio-Cannon','Cluster Spines','Pyro-Acid Spray','Razorclaw'].map((n,i)=>opt(n,0,i===4?2:1,{equipment:true,group:'Оружие',groupMin:2,groupMax:2,initial:i===4?2:0}));
   mkArmy('tyranid',[
     section('Synapse Swarm Formations',[
       sizeForm('Tyranid Swarm','1 Hive Tyrant + 6 Hormagaunts',[200,375,525],[
@@ -218,7 +215,11 @@
   function oddboys(n,hosts) {
     return oddNames.map(nm=>({...scaled(nm,50,n),oddLimit:n,hosts}));
   }
-  const stompaGuns=limited('Stompa · Big Gun → Kombat ’Ammer',0,e=>unitsOf(e).Stompa||0);
+  function orkWeaponChoice(group,required,base,alternatives,prefix='') {
+    return Roster.explicitWeapons(group,required,[{name:prefix+base},...alternatives.map(n=>({
+      name:prefix+base+' → '+n,label:prefix+n}))]);
+  }
+  const stompaGuns=orkWeaponChoice('Stompa',e=>unitsOf(e).Stompa||0,'Big Gun',['Kombat ’Ammer'],'Stompa · ');
   const fightas=()=>orkForm('Fighta Sqwadron',{'Fighta Bommer':3},[150],[plus('Fighta Bommer',50,{'Fighta Bommer':1},6)]);
   const landa=()=>orkForm('Landa',{Landa:1},[200]);
   const kroozer=()=>orkForm('Kill Kroozer',{'Kill Kroozer':1},[150],[{...opt('Kill Kroozer → Battlekroozer',50),units:{'Kill Kroozer':-1,Battlekroozer:1}}],{max:1});
@@ -244,12 +245,12 @@
     ...[['Kommando Warhorde','Kommandos'],['Stormboyz Warhorde','Stormboyz']].map(([n,u])=>orkForm(n,{[u]:6},[150],[...extras(['Kommandos','Skorcha','Stormboyz','Warbikes','Warbuggy'],25),plus('Deth Kopta',35)])),
     orkForm('Kult Of Speed',{Skorcha:8},[200,350,500],[...mix('Skorcha',['Warbikes','Warbuggy'],8),...extras(slow25,25),...extras(mech35,35),...oddboys(1,['Gunwagon'])]),
     orkForm('Mekboy Gunzmob',{'Big Gunz':5},[125,225,325],[...extras(['Battlewagon','Big Gunz'],25),plus('Flakwagon',35),plus('Nobz',35,{Nobz:1},1),...oddboys(1,['Big Gunz'])]),
-    orkForm('Mekboy Stompamob',{Stompa:3},[175,300,425],[plus('Killa Kan',25),...extras(['Dreadnought','Flakwagon'],35),plus('Stompa',50),stompaGuns,
-      plus('Supa-Stompa',275,{'Supa-Stompa':1},1),limited('Supa-Stompa · Soopagun → Mega-Choppa',0,e=>unitsOf(e)['Supa-Stompa']||0)]),
-    orkForm('Warband',{Nobz:2,Boyz:6,Grotz:2},[200,350,500],[...extras(['Battlewagon','Big Gunz','Killa Kan','Kommandos','Skorcha','Stormboyz','Warbikes','Warbuggy'],25),...boyGrot,...extras(['Deth Kopta','Dreadnought','Flakwagon','Gunwagon'],35),plus('Nobz',35,{Nobz:1},2),plus('Stompa',50),stompaGuns,plus('Battlefortress',115),plus('Gunfortress',125),...oddboys(1,['Battlefortress','Big Gunz','Gunfortress','Gunwagon'])])
+    orkForm('Mekboy Stompamob',{Stompa:3},[175,300,425],[plus('Killa Kan',25),...extras(['Dreadnought','Flakwagon'],35),plus('Stompa',50),...stompaGuns,
+      plus('Supa-Stompa',275,{'Supa-Stompa':1},1),...orkWeaponChoice('Supa-Stompa',e=>unitsOf(e)['Supa-Stompa']||0,'Soopagun',['Mega-Choppa'],'Supa-Stompa · ')]),
+    orkForm('Warband',{Nobz:2,Boyz:6,Grotz:2},[200,350,500],[...extras(['Battlewagon','Big Gunz','Killa Kan','Kommandos','Skorcha','Stormboyz','Warbikes','Warbuggy'],25),...boyGrot,...extras(['Deth Kopta','Dreadnought','Flakwagon','Gunwagon'],35),plus('Nobz',35,{Nobz:1},2),plus('Stompa',50),...stompaGuns,plus('Battlefortress',115),plus('Gunfortress',125),...oddboys(1,['Battlefortress','Big Gunz','Gunfortress','Gunwagon'])])
   ],bosses);
-  const warAir=attachChecks([fightas(),orkForm('Gargant',{Gargant:1},[650],[group('Soopagun → Mega-Choppa',0,'Третье орудие'),group('Soopagun → Supa-Zzap-Gun',0,'Третье орудие')]),
-    orkForm('Great Gargant',{'Great Gargant':1},[850],[opt('Twin Soopagun → Lifta-Droppa')]),landa()],bosses);
+  const warAir=attachChecks([fightas(),orkForm('Gargant',{Gargant:1},[650],orkWeaponChoice('Третье орудие',1,'Soopagun',['Mega-Choppa','Supa-Zzap-Gun'])),
+    orkForm('Great Gargant',{'Great Gargant':1},[850],orkWeaponChoice('Оружие',1,'Twin Soopagun',['Lifta-Droppa'])),landa()],bosses);
   mkArmy('ork-war-horde',[section('Ork Formations',warOrks),section('Ork Aircraft and Gargant Formations',warAir)],r=>{
     const rank=e=>e.name==='Great Gargant'?2:(e.name==='Gargant'||unitsOf(e).Nobz>0)?1:0;
     const requiredRank=Math.max(0,...r.entries.map(rank));
@@ -262,7 +263,7 @@
     orkForm('Boarboyz Horde',{Boarboyz:5},[100,175,250],[plus('Boarboyz',25),wyrdboy]),
     orkForm('Junka Brigade',{Boyz:6,Junkatrukk:6},[175,300],[plus('Boyz + Junkatrukk',25,{Boyz:1,Junkatrukk:1}),plus('Nobz + Junkatrukk',50,{Nobz:1,Junkatrukk:1},1),wyrdboy]),
     orkForm('Madboyz Horde',{Madboyz:6},[100],[plus('Madboyz',15,{Madboyz:1},6),opt('Wyrdboy',50,3)],{max:1}),
-    orkForm('Steam Gargant',{'Steam Gargant':1},[200,350,500],[scaled('Soopagun → Mega-Choppa',0,2)],{max:1,note:'Каждый Steam Gargant вооружён двумя Soopagun, любой можно заменить на Mega-Choppa.'}),
+    orkForm('Steam Gargant',{'Steam Gargant':1},[200,350,500],orkWeaponChoice('Оружие',e=>2*size(e),'Soopagun',['Mega-Choppa']),{max:1}),
     orkForm('Trappas',{Wildboyz:6},[150],[plus('Nobz',35,{Nobz:1},1)],{note:'Все юниты получают Scout.'}),
     orkForm('Warband',{Nobz:2,Boyz:6,Grotz:2},[200,350,500],[...feralAdd,...boyGrot]),
     orkForm('Wildboyz',{Nobz:2,Wildboyz:6},[125,225,325],feralAdd)
@@ -304,7 +305,7 @@
     const mounts=['arm','belly'].flatMap(pos=>{
       const n=pos==='arm'?2:1, label=pos==='arm'?'Руки':'Корпус';
       return legal.filter(([, ,restriction])=>!restriction||restriction===pos).map(([name,cost])=>opt(label+' · '+name,cost,n,{
-        initial:name==='Loadz o’ Guns'?n:0,group:label,groupMax:n,groupMin:n}));
+        initial:name==='Loadz o’ Guns'?n:0,equipment:true,group:label,groupMax:n,groupMin:n}));
     });
     const loadz=e=>sum(e,['Руки · Loadz o’ Guns','Корпус · Loadz o’ Guns']);
     const kustoms=[['Banna',25],['Big Gun Head',0],['Skorcha Head',0],['’Eavy Armour',75],['Flak Gunz',25],['Gork or Mork Head',50],['Kart',25*dc/4],['Ordz Duruk',50]].map(([n,p])=>opt(n,p,1,{group:'Kustom Upgrades',groupMax:supa?1:2}));
@@ -313,9 +314,9 @@
   const gargantChecks=e=>sum(e,['Big Gun Head','Skorcha Head'])>1?['Big Gun Head и Skorcha Head — варианты одного улучшения.']:[];
   const gargantBoss='Mekboy Big Boss';
   const bigMob=attachChecks([orkForm('Gargant',{Gargant:1},[475],gargantLoadout(false,8),{validate:gargantChecks}),
-    orkForm('Great Gargant',{'Great Gargant':1},[650],[...gargantLoadout(false,12),opt('Базовый Big Gun → Skorcha',0,2)],{validate:gargantChecks}),
+    orkForm('Great Gargant',{'Great Gargant':1},[650],[...gargantLoadout(false,12),...Roster.explicitWeapons('Big Gun / Skorcha',2,[{name:'Big Gun'},{name:'Базовый Big Gun → Skorcha',label:'Skorcha'}])],{validate:gargantChecks}),
     orkForm('Mega Gargant',{'Mega Gargant':1},[1000],[],{note:'В стоимость входит Gork or Mork Head.'})],gargantBoss);
-  const gargantSupport=[plus('Dreadnought',35),plus('Flakwagon',35),plus('Killa Kan',25),plus('Stompa',50),stompaGuns,
+  const gargantSupport=[plus('Dreadnought',35),plus('Flakwagon',35),plus('Killa Kan',25),plus('Stompa',50),...stompaGuns,
     {...limited('Killa Kan → Dreadnought',10,e=>Math.max(0,(unitsOf(e)['Killa Kan']||0)+count(e,'Killa Kan → Dreadnought'))),units:{'Killa Kan':-1,Dreadnought:1}}];
   const lootaOdd=oddboys(1,['Battlefortress','Big Gunz','Gunfortress','Stompa']);
   const mobSupport=attachChecks([

@@ -104,7 +104,7 @@
         const restricted = w.exclusive ? mark !== undivided : w.mark !== undivided && w.mark !== mark;
         if (restricted && ((!emperor && !warlord) || (mark !== undivided && !w.exclusive))) continue;
         options.push({name:group + " · " + w.name, cost:0, max:1, group, groupMin:guns ? 1 : 0, groupMax:1,
-          initial:Number(w.name === initial), mountChoice:true, weapon:w, model, restricted,
+          initial:Number(w.name === initial), equipment:true, mountChoice:true, weapon:w, model, restricted,
           limit:e => (!restricted || hasPossession(e)) && (!reaver || w.category !== "support" || e.counts[0]) ? 1 : 0});
       }
     }
@@ -165,7 +165,8 @@
         const models = Array.from({length:size}, (_,i)=>{
           const bag = {};
           for (const o of selected(e,i)) bag[o.weapon.name] = (bag[o.weapon.name] || 0)+1;
-          return (size===2 ? "Titan "+(i+1)+" · " : "") + unit + " (" + Roster.counted(bag) + ")";
+          const fitted=Roster.counted(bag);
+          return (size===2 ? "Titan "+(i+1)+" · " : "") + unit + (fitted ? " ("+fitted+")" : "");
         });
         if (hasPossession(e)) models.push(possession);
         if (reaver && e.counts[0]) models.push(eye);
