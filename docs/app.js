@@ -223,9 +223,9 @@
       if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
-        esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><img class="army-preview" src="assets/previews/' +
-        esc(bannerFile(slug)) + '" alt="" width="144" height="56" loading="lazy" decoding="async"><span>' +
-        esc(name) + '</span><span class="subtle">' + date(info.date) + '</span></button>');
+        esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><span>' + esc(name) +
+        '</span><img class="army-preview" src="assets/previews/' + esc(bannerFile(slug)) +
+        '" alt="" width="144" height="56" loading="lazy" decoding="async"></button>');
     }
     $("army-options").innerHTML = html.join("") || '<p class="subtle">Армия не найдена.</p>';
   }
