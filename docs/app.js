@@ -30,6 +30,44 @@
   let raw, roster, modal = "", editing = "", search = "", sectionFilter = "", timer;
   let hasEdits = false;
   const linkBtn = (action, label, cls = "secondary") => '<button class="' + cls + '" data-act="' + action + '">' + label + '</button>';
+  function displayPage(page = new URLSearchParams(location.search).get("view")) {
+    const showMissions = page === "missions";
+    $("missions-view").hidden = !showMissions;
+    $("builder-view").hidden = showMissions;
+    $("edition").hidden = showMissions;
+    for (const page of ["builder","missions"]) {
+      const tab = document.querySelector('nav [data-act="'+page+'"]');
+      const active = page === (showMissions ? "missions" : "builder");
+      tab.classList.toggle("nav-active",active);
+      if (active) tab.setAttribute("aria-current","page");
+      else tab.removeAttribute("aria-current");
+    }
+    if (showMissions) Missions.render();
+  }
+  function navigate(page) {
+    if (location.protocol === "file:") {
+      displayPage(page);
+      window.scrollTo(0,0);
+      return;
+    }
+    const url = new URL(location.href);
+    if (page === "missions") url.searchParams.set("view","missions");
+    else url.searchParams.delete("view");
+    if (url.href !== location.href) {
+      history.pushState(null,"",url);
+      displayPage();
+      window.scrollTo(0,0);
+    }
+  }
+  Missions.init();
+  displayPage();
+  window.addEventListener("popstate",()=>displayPage());
+  document.querySelector(".brand").addEventListener("click",event=>{
+    if (!$("missions-view").hidden && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigate("builder");
+    }
+  });
   document.querySelector(".language-switch").addEventListener("click", event => {
     const button = event.target.closest("[data-language]");
     if (!button) return;
@@ -38,6 +76,7 @@
     if ($("storage-warning").dataset.message) storageWarning($("storage-warning").dataset.message);
     $("toast").textContent = "";
     if (raw) renderAll();
+    if (!$("missions-view").hidden) { Missions.render(); $("mission-status").textContent=""; }
   });
   function notice(message) {
     $("toast").textContent = message;
@@ -413,7 +452,8 @@
     const button = event.target.closest("[data-act]");
     if (!button || !raw) return;
     const {act, id, opt} = button.dataset;
-    if (act === "close" || act === "builder") close();
+    if (act === "close") close();
+    if (act === "builder" || act === "missions") { close(); navigate(act); }
     if (act === "armies" || act === "new") armies(act === "new");
     if (act === "library") showLibrary();
     if (act === "toggle-roster") {
@@ -423,8 +463,9 @@
       button.textContent = content.hidden ? t("Развернуть") : t("Свернуть");
     }
     if (act === "save") saveRoster();
-    if (act === "load") switchTo(library.get(id));
+    if (act === "load") { navigate("builder"); switchTo(library.get(id)); }
     if (act === "choose") {
+      navigate("builder");
       const slug = button.dataset.army;
       const enableHouse = $("new-house").checked;
       if (modal !== "new" && slug === raw.army) close();
@@ -513,7 +554,7 @@
         if (file.size > 8 * 1024 * 1024) throw new Error(t("Файл превышает 8 МБ."));
         const item = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
         Roster.decode(item);
-        item.id = Roster.uuid(); switchTo(item); notice(t("Ростер импортирован"));
+        navigate("builder"); item.id = Roster.uuid(); switchTo(item); notice(t("Ростер импортирован"));
       } catch (error) {
         open("error",t("Импорт не удался"), '<p>' + esc(error.message) + '</p>' + linkBtn("library",t("К ростерам")));
       }

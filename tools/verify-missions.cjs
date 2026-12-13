@@ -1,0 +1,72 @@
+const assert = require("node:assert/strict");
+const {chromium} = require("playwright");
+const url = process.argv[2] || "http://127.0.0.1:8000/";
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE_PATH});
+  try {
+    const page = await browser.newPage({locale:"en-US", viewport:{width:1200,height:840}});
+    const errors = [];
+    page.on("pageerror", e=>errors.push(e.message));
+    const nav = action=>page.locator('nav [data-act="'+action+'"]');
+    const pack = name=>page.locator('[data-pack="'+name+'"]');
+    const mission = page.locator("#mission-title");
+    const draw = page.locator("#mission-random");
+    await page.goto(url);
+    await page.locator(".score-number").waitFor();
+    await page.locator("[data-act=add]").first().click();
+    if (await page.locator("dialog").isVisible()) await page.locator("dialog .close").click();
+    const before = await page.locator("#roster-list").innerText();
+    await nav("missions").click();
+    assert.equal(await nav("missions").innerText(),"Missions");
+    assert.ok(await page.locator("#builder-view").isHidden());
+    assert.equal(await page.locator("#mission-list button").count(),1);
+    await draw.click();
+    assert.equal(await mission.innerText(),"Epic Tournament Game Rules");
+    assert.match(await page.locator("#mission-status").innerText(),/one tournament mission/);
+    const source = page.locator(".mission-card-head a");
+    assert.match(await source.getAttribute("href"),/#epic-tournament-game-rules$/);
+    await pack("house").click();
+    const expected = ["Frontal Assault","Grab and Hold","Hold the Fields","Escalating Skirmish","Death in the shade","Storm the Pass"];
+    assert.deepEqual(await page.locator("#mission-list button span").allTextContents(),expected);
+    for (const [i,name] of expected.entries()) {
+      await page.evaluate(r=>{ Math.random=()=>r; },(i+0.5)/expected.length);
+      await draw.click();
+      assert.equal(await mission.innerText(),name);
+      assert.equal(await page.locator('#mission-list [aria-current="true"]').innerText(),name);
+      const map = page.locator(".mission-map");
+      await map.evaluate(img=>img.decode());
+      assert.ok(await map.evaluate(img=>img.naturalWidth>500));
+      assert.ok(await page.locator(".mission-rules").getByRole("heading",{name:"Victory Conditions"}).isVisible());
+    }
+    await page.locator(".mission-common summary").click();
+    assert.match(await page.locator(".mission-common").innerText(),/Objective control\./);
+    await page.locator('[data-language="ru"]').click();
+    assert.equal(await mission.innerText(),expected[5]);
+    assert.equal(await nav("missions").innerText(),"Миссии");
+    await pack("official").click();
+    assert.equal(await mission.innerText(),"Epic Tournament Game Rules");
+    await pack("house").click();
+    assert.equal(await mission.innerText(),expected[5]);
+    await nav("library").click(); await page.locator("dialog .close").click();
+    assert.ok(await mission.isVisible());
+    await nav("builder").click();
+    assert.equal(await page.locator("#roster-list").innerText(),before);
+    await page.goBack();
+    assert.ok(await mission.isVisible());
+    await page.setViewportSize({width:360,height:780});
+    await pack("house").click();
+    await page.locator("#mission-select").selectOption("2");
+    assert.equal(await mission.innerText(),"Hold the Fields");
+    assert.match(await page.locator(".mission-rules").innerText(),/end of the fourth round/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator(".brand").click();
+    assert.ok(await page.locator("#builder-view").isVisible());
+    const direct = new URL(url);
+    direct.searchParams.set("view","missions");
+    await page.goto(direct.href);
+    assert.equal(await mission.innerText(),"Epic Tournament Game Rules");
+    assert.deepEqual(errors,[]);
+    console.log("Verified official pool, all six house draws and maps, English wording, both languages, mobile, navigation and draft preservation.");
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

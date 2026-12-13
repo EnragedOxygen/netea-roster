@@ -7,12 +7,12 @@
   <meta data-i18n name="description" content="Конструктор ростеров Epic Armageddon с армейскими листами NetEA и хоумрулс.">
   <title data-i18n>Конструктор ростеров · Wargames Siberia</title>
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="stylesheet" href="style.css?v=allied-titans">
+  <link rel="stylesheet" href="style.css?v=missions">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
     <a data-i18n class="brand" href="#workspace" aria-label="Wargames Siberia, конструктор"><img src="favicon.ico" width="32" height="32" alt=""><strong lang="en">Wargames Siberia</strong><span>EPIC<br>ARMAGEDDON</span></a>
-    <nav data-i18n aria-label="Навигация"><button data-i18n class="nav-active" data-act="builder">Конструктор</button><button data-i18n data-act="library">Мои ростеры</button></nav>
+    <nav data-i18n aria-label="Навигация"><button data-i18n class="nav-active" data-act="builder" aria-current="page">Конструктор</button><button data-i18n data-act="library">Мои ростеры</button><button data-i18n data-act="missions">Миссии</button></nav>
     <div class="top-tools"><a class="top-source" href="https://tp.net-armageddon.org/" target="_blank" rel="noopener">Tournament Pack <span aria-hidden="true">↗</span></a>
       <div data-i18n class="language-switch" role="group" aria-label="Язык интерфейса">
         <button type="button" data-language="ru" lang="ru" aria-label="Русский">RU</button>
@@ -21,6 +21,7 @@
     </div>
   </div></header>
   <main id="workspace">
+    <div id="builder-view">
     <section data-i18n class="banner" aria-label="Выбранная армия"><div class="banner-body">
       <div class="eyebrow"><i></i><span id="faction"></span></div>
       <h1 id="army-name">Epic Armageddon</h1>
@@ -52,6 +53,26 @@
       </details>
       </div>
     </div>
+    </div>
+    <section id="missions-view" aria-labelledby="mission-heading" hidden>
+      <header class="mission-toolbar">
+        <h1 id="mission-heading" data-i18n>Миссии</h1>
+        <button id="mission-random" type="button" class="primary" data-i18n><span aria-hidden="true">⚄</span> Случайная миссия</button>
+      </header>
+      <div id="mission-packs" class="mission-packs" role="group" data-i18n aria-label="Набор миссий">
+        <button type="button" data-i18n data-pack="official" aria-pressed="true">Официальные</button>
+        <button type="button" data-i18n data-pack="house" aria-pressed="false">Хоумрульные</button>
+      </div>
+      <p class="mission-status" id="mission-status" role="status"></p>
+      <div class="mission-layout">
+        <aside class="mission-index panel">
+          <h2 id="mission-count"></h2>
+          <ul id="mission-list" aria-labelledby="mission-count"></ul>
+          <select id="mission-select" data-i18n aria-label="Выбрать миссию" lang="en" translate="no"></select>
+        </aside>
+        <article class="mission-card panel" id="mission-card" aria-labelledby="mission-title"></article>
+      </div>
+    </section>
     <footer><span>Wargames Siberia · Epic Armageddon</span><span id="edition"></span></footer>
   </main>
   <dialog id="dialog" aria-labelledby="dialog-title">
@@ -62,7 +83,7 @@
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="printout"></div>
   <noscript><span lang="ru">Для расчёта стоимости включите JavaScript в браузере.</span> <span lang="en">Enable JavaScript to calculate roster points.</span></noscript>
-  <script src="i18n.js?v=allied-titans"></script>
+  <script src="i18n.js?v=missions"></script>
   <script src="catalog-en.js?v=allied-titans"></script>
   <script src="catalog.js"></script>
   <script src="engine.js?v=house-rules"></script>
@@ -81,6 +102,8 @@
   <script src="house-tau.js"></script>
   <script src="house-expansions.js"></script>
   <script src="house-traitor-titans.js"></script>
-  <script src="app.js?v=allied-titans"></script>
+  <script src="missions-house.js"></script>
+  <script src="missions.js"></script>
+  <script src="app.js?v=missions"></script>
 </body>
 </html>

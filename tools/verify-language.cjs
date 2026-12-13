@@ -11,7 +11,7 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
       await page.goto(url);
       await page.locator(".score-number").waitFor();
       assert.equal(await page.locator("html").getAttribute("lang"), expected);
-      assert.equal(await page.locator('[aria-pressed="true"]').getAttribute("data-language"), expected);
+      assert.equal(await page.locator('[data-language][aria-pressed="true"]').getAttribute("data-language"), expected);
       assert.equal(await page.locator("#save-roster").innerText(), expected === "ru" ? "Сохранить" : "Save");
       await page.close();
     }
