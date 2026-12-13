@@ -6,8 +6,15 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.BROWSER_EXECUTABLE_PATH});
   try {
-    const crawler = await browser.newPage({javaScriptEnabled:false, locale:"ru-RU"});
-    await crawler.goto(url);
+    const directoryUrl = new URL(url);
+    directoryUrl.pathname = new URL("./", directoryUrl).pathname;
+    directoryUrl.hash = "workspace";
+    const entryUrl = new URL(directoryUrl);
+    entryUrl.pathname += "index.html";
+    const crawler = await browser.newPage({javaScriptEnabled:false, locale:"ru-RU", userAgent:"TelegramBot (like TwitterBot)"});
+    const response = await crawler.goto(entryUrl.href);
+    assert.equal(response.status(), 200);
+    assert.equal(crawler.url(), entryUrl.href);
     const previewTitle = await crawler.title();
     const description = await crawler.locator('meta[name="description"]').getAttribute("content");
     assert.match(previewTitle, /Epic Armageddon Roster Builder/);
@@ -19,8 +26,9 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     await crawler.close();
     for (const [locale, expected] of [["ru-KZ", "ru"], ["en-GB", "en"], ["de-DE", "en"]]) {
       const page = await browser.newPage({locale});
-      await page.goto(url);
+      await page.goto(directoryUrl.href);
       await page.locator(".score-number").waitFor();
+      assert.equal(page.url(), entryUrl.href);
       assert.equal(await page.locator("html").getAttribute("lang"), expected);
       assert.equal(await page.title(), (expected === "ru" ? "Конструктор ростеров" : "Roster builder") + " · Wargames Siberia");
       assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), previewTitle);

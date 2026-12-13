@@ -59,6 +59,13 @@
       window.scrollTo(0,0);
     }
   }
+  // Use the explicit entry point for copied and exported links. Chat apps have
+  // cached the directory URL with the previous Russian preview.
+  const entryUrl = new URL(location.href);
+  if (["http:", "https:"].includes(entryUrl.protocol) && entryUrl.pathname.endsWith("/")) {
+    entryUrl.pathname += "index.html";
+    history.replaceState(history.state, "", entryUrl);
+  }
   Missions.init();
   displayPage();
   window.addEventListener("popstate",()=>displayPage());
