@@ -132,7 +132,7 @@ const I18n = (() => {
     "Замечания к ростеру": "Roster checks",
     "Конструктор ростеров Epic Armageddon по утверждённым спискам NetEA Tournament Pack.": "Build Epic Armageddon rosters using approved NetEA Tournament Pack army lists.",
     "Конструктор ростеров · NetEA": "Roster builder · NetEA",
-    "NetEA, конструктор": "NetEA roster builder",
+    "Siberian Wargames, конструктор": "Siberian Wargames roster builder",
     "Навигация": "Navigation",
     "Конструктор": "Builder",
     "Выбранная армия": "Selected army",
