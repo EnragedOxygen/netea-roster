@@ -15,6 +15,18 @@
   const library = new Map();
   const dialog = $("dialog");
   const defaultSlug = "space-marine-codex-astartes";
+  const existingBanner = {
+    "space-marine-codex-astartes": "battlefield.webp",
+    "chaos-space-marine-black-legion": "factions/chaos-space-marine.webp",
+    "chaos-cultist-slaves-to-darkness": "factions/chaos-cultist.webp",
+    "ork-speed-freeks": "factions/ork.webp",
+    "inquisition-ordo-xenos": "factions/inquisition.webp",
+    "dark-eldar": "factions/dark-eldar.webp",
+    necron: "factions/necron.webp",
+    squat: "factions/squat.webp",
+    tau: "factions/tau.webp",
+    tyranid: "factions/tyranid.webp"
+  };
   let raw, roster, modal = "", editing = "", search = "", sectionFilter = "", timer;
   let hasEdits = false;
   const linkBtn = (action, label, cls = "secondary") => '<button class="' + cls + '" data-act="' + action + '">' + label + '</button>';
@@ -114,17 +126,16 @@
   }
   function faction(info) {
     const [family, list] = info.title.split(" – ");
-    return {family, group: list ? family : "NetEA Tournament Pack", name: list || family};
+    return {group: list ? family : "NetEA Tournament Pack", name: list || family};
   }
   function renderAll() {
     const info = ARMY_INDEX[raw.army];
     const army = ARMIES.get(raw.army);
-    const {family, group, name} = faction(info);
-    const originalArt = family === "Space Marine";
-    const art = originalArt ? "battlefield.webp" : "factions/" + family.toLowerCase().replaceAll(" ", "-") + ".webp";
+    const {group, name} = faction(info);
+    const art = existingBanner[raw.army] || "armies/" + raw.army + ".webp";
     const banner = document.querySelector(".banner");
     banner.style.setProperty("--banner-image", 'url("assets/' + art + '")');
-    banner.classList.toggle("faction-art", !originalArt);
+    banner.classList.toggle("faction-art", raw.army !== defaultSlug);
     $("faction").textContent = group;
     $("army-name").textContent = name;
     $("army-source").href = info.url;
