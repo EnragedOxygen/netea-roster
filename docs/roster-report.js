@@ -19,7 +19,7 @@ const RosterReport = (() => {
 .roster-report th{background:#edf1ef}.roster-report thead{display:table-header-group}.roster-report tr{break-inside:avoid}
 .roster-report .unit-stats{break-inside:avoid}.roster-report .unit-stats caption{text-align:start;font-weight:700;font-size:1.08em;padding:.5em 0 .15em;break-after:avoid}
 .roster-report a{color:inherit}.roster-report.indented .nested{margin-inline-start:.85em}
-@media print{.roster-report{font-size:10pt}} `;
+@media print{.roster-report{font-size:10pt}.roster-report .report-formation{break-inside:avoid-page}} `;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const points = value => value.toLocaleString(I18n.language) + t(" очк.");
 
@@ -109,6 +109,7 @@ const RosterReport = (() => {
       if (full) line("h2",catalogueText(section)+price(total));
       for (const {i,copies} of groups) {
         const e = copies[0];
+        const start = blocks.length;
         blocks.push({kind:"h3",formation:true,text:(i+1)+". "+Roster.groupName(copies,prefs.custom!=="none")+price(e.total*copies.length)});
         line("p",Roster.composition(e,roster),true);
         if (prefs.custom === "both") line("p",e.description,true);
@@ -138,6 +139,8 @@ const RosterReport = (() => {
           }
           if (prefs.profiles === "inline") profiles(ref);
         }
+        const children = blocks.splice(start);
+        blocks.push({kind:"formation",children});
       }
     }
     if (prefs.profiles === "summary" && (data.units.length || data.optional.length)) {
@@ -169,7 +172,8 @@ const RosterReport = (() => {
   }
   function html(blocks,prefs) {
     const cells = (row,tag)=>row.map(c=>"<"+tag+">"+esc(c)+"</"+tag+">").join("");
-    const markup = blocks.map(b=>{
+    function render(b) {
+      if (b.kind==="formation") return '<section class="report-formation">'+b.children.map(render).join("\n")+'</section>';
       const lang=b.english ? ' lang="en" translate="no"' : "";
       if (b.kind === "table") return "<table"+lang+(b.caption?' class="unit-stats"><caption>'+esc(b.caption)+"</caption>":">")+(b.heads.length?"<thead><tr>"+cells(b.heads,"th")+"</tr></thead>":"")+"<tbody>"+
         b.rows.map(r=>"<tr>"+cells(r,"td")+"</tr>").join("")+"</tbody></table>";
@@ -177,7 +181,8 @@ const RosterReport = (() => {
       const className=[b.formation && "formation-heading",b.nested && "nested",b.kind==="small" && "small"].filter(Boolean).join(" ");
       return "<"+tag+lang+' class="'+className+'">'+(b.kind==="link" ?
         '<a href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.text)+"</a>" : esc(b.text))+"</"+tag+">";
-    }).join("\n");
+    }
+    const markup = blocks.map(render).join("\n");
     return '<article class="roster-report'+(prefs.indent?" indented":"")+'">'+markup+"</article>";
   }
   function documentHtml(blocks,prefs) {
@@ -189,7 +194,7 @@ const RosterReport = (() => {
     const escapeText = value => md ? String(value).replace(/[\\`*_{}\[\]<>|]/g,"\\$&") :
       bb ? String(value).replaceAll("[","&#91;").replaceAll("]","&#93;") : String(value);
     const heading=(level,title)=>md?"#".repeat(level)+" "+title:bb?"[b]"+title+"[/b]":title;
-    return blocks.map(b=>{
+    return blocks.flatMap(b=>b.children || [b]).map(b=>{
       const indent=prefs.indent && b.nested ? (md?"  ":"   ") : "";
       if (b.kind==="table") {
         const rows=[...b.rows], head=b.heads;
@@ -217,7 +222,7 @@ const RosterReport = (() => {
       pdfLibrary=loadScript(dir+"pdfmake.min.js").then(()=>loadScript(dir+"vfs_fonts.js")).catch(err=>{pdfLibrary=null;throw err;});
     }
     await pdfLibrary;
-    const content=blocks.map(b=>{
+    function renderBlock(b) {
       const left=prefs.indent && b.nested ? 8 : 0;
       if (b.formation) {
         return {table:{widths:["*"],body:[[{text:b.text,fontSize:12,bold:true,fillColor:bandFill}]]},
@@ -235,15 +240,30 @@ const RosterReport = (() => {
       }
       const [fontSize,top,bottom]=styles[b.kind] || styles.small;
       return {text:b.text,fontSize,bold:b.kind.startsWith("h"),margin:[left,top,0,bottom],...(b.kind==="link"?{link:b.url,color:"#25594b"}:{})};
-    });
+    }
+    let blockNumber=0;
+    function render(b) {
+      const id=b.kind+"-"+blockNumber++;
+      if (b.kind==="formation") {
+        // Zero-height bookends record the real page positions, including after an atomic unit table.
+        const cursor=()=>({canvas:[{type:"line",x1:0,y1:0,x2:0,y2:0,lineWidth:0}]});
+        return {id,stack:[cursor(),...b.children.map(render),{...cursor(),id:"end-"+id}]};
+      }
+      const node=renderBlock(b);
+      node.id=id;
+      if (/^h\d$/.test(b.kind)) node.headlineLevel=Number(b.kind[1]);
+      return node;
+    }
+    const content=blocks.map(render);
     const definition={info:{title:blocks[0].text,creator:"Wargames Siberia"},pageSize:"A4",pageMargins:[40,38,40,42],content,
       footer:(n,total)=>({text:n+" / "+total,alignment:"right",fontSize:8,margin:[0,12,40,0]}),
-      // The cells of a heading bar are PDF nodes too. Only report blocks count as following content.
-      pageBreakBefore:(node,following,next)=>!!node.headlineLevel && !following.some(n=>n.id) && next.some(n=>n.id)};
-    for (const [i,node] of content.entries()) {
-      node.id="block-"+i;
-      if (/^h\d$/.test(blocks[i].kind)) node.headlineLevel=Number(blocks[i].kind[1]);
-    }
+      pageBreakBefore:(node,following,next)=>{
+        if (node.id?.startsWith("formation-")) {
+          // A formation reaching the next page gets a fresh start. One reaching even further already needs multiple pages.
+          return node.startPosition.verticalRatio>0 && next.some(n=>n.id==="end-"+node.id);
+        }
+        return !!node.headlineLevel && !following.some(n=>n.id) && next.some(n=>n.id);
+      }};
     return new Promise(resolve=>window.pdfMake.createPdf(definition).getBlob(resolve));
   }
   return {defaults,css,build,html,documentHtml,text,pdf};
