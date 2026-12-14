@@ -22,6 +22,15 @@ a{color:inherit;text-underline-offset:.2em}
 .category-2{color:#58406c;background:#efe9f3}
 .banner.long-title h1{font-size:clamp(2rem,4vw,3.55rem);max-width:23ch;overflow-wrap:anywhere}
 .house-check{display:flex;align-items:center;gap:8px;margin:12px 0;font-weight:600}
+.stage-controls{min-width:0;margin:16px 0;padding:0;border:0}
+.stage-controls legend{padding:0;font-size:.925rem;font-weight:650}
+.stage-controls>div{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.stage-controls p{margin:0}
+.stage-choice{display:flex;align-items:center;gap:7px;min-height:36px;padding:6px 10px;border:1px solid transparent;border-radius:5px;font-weight:600;font-size:.9rem;cursor:pointer}
+.stage-choice input{width:16px;height:16px;margin:0;accent-color:currentColor;cursor:inherit}
+.stage-choice:has(:checked){border-color:currentColor}
+.stage-choice:has(:disabled){cursor:default}
+.stage-choice:not(:has(:checked,:hover)){background:#fff;border-color:#cdd5d2;color:var(--ink)}
 .top-inner,main{width:min(1360px,100%);margin:auto}
 .top-inner{min-height:66px;display:flex;gap:46px;align-items:stretch;padding:0 clamp(16px,3.8vw,60px)}
 .brand{display:flex;align-items:center;text-decoration:none;align-self:center;gap:10px}

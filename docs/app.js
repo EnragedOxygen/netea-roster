@@ -239,8 +239,9 @@
     $("army-name").textContent = name;
     $("army-source").href = info.url;
     $("edition").textContent = t("Редакция армейского листа · ") + (info.stage ? info.date : date(info.date));
+    if (sectionFilter !== "" && !Roster.stageAllowed(army.sections[sectionFilter],roster)) sectionFilter = "";
     $("section-filter").innerHTML = '<option value="">' + t("Все разделы") + '</option>' + army.sections.map((s, i) =>
-      (!s.expansion || roster.showExpansions) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
+      Roster.stageAllowed(s,roster) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
     $("section-filter").value = sectionFilter;
     renderCatalogue();
     renderSheet(roster);
@@ -249,11 +250,11 @@
     const army = ARMIES.get(raw.army);
     const output = [];
     army.sections.forEach((section, si) => {
-      if (section.expansion && !roster.showExpansions) return;
+      if (!Roster.stageAllowed(section,roster)) return;
       if (sectionFilter !== "" && sectionFilter !== String(si)) return;
       const rows = [];
       section.forms.forEach((form, fi) => {
-        if (form.hidden) return;
+        if (form.hidden || !Roster.stageAllowed(form,roster)) return;
         if (search && !(form.name + " " + catalogueText(form.units)).toLocaleLowerCase().includes(search)) return;
         rows.push('<div class="form-row"><div class="form-copy"><div class="form-name">' + esc(form.name) +
           '</div><div class="units">' + esc(catalogueText(form.units)) + '</div></div><span class="form-points" title="' + t("Стоимость при добавлении с начальной комплектацией") + '">' +
@@ -275,7 +276,7 @@
   }
   function renderSheet(decoded = Roster.decode(raw)) {
     roster = decoded;
-    if (roster.usesExpansions) raw.showExpansions = true;
+    raw.enabledStages = [...roster.enabledStages];
     $("house-label").hidden = !roster.stages.length;
     $("house-label").innerHTML = badges(roster.stages);
     document.querySelector(".sheet-top h2").textContent = rosterName(raw);
@@ -312,10 +313,38 @@
     }
   }
   function draftChanged() { hasEdits = true; renderSheet(); }
+  function stageHint(locked) {
+    return locked ? t("Категории выбранного листа и добавленных юнитов всегда включены.") :
+      t("Откроются только те дополнения, которые разрешены для выбранной армии.");
+  }
+  function stageControls(current) {
+    const locked = current?.stages || [];
+    const checked = current?.enabledStages || [];
+    const controls = Roster.stageNames.map((stage,i) => {
+      const id = (current ? "settings-" : "new-") + stage.toLowerCase();
+      return '<label class="stage-choice category-' + (i+1) + '"><input type="checkbox" name="stage" id="' + id + '" value="' +
+        stage + '"' + (checked.includes(stage) ? ' checked' : '') + (locked.includes(stage) ? ' disabled' : '') + '>' + stage + '</label>';
+    });
+    return '<fieldset class="stage-controls"><legend>' + t("Дополнительные формации и улучшения") +
+      '</legend><div>' + controls.join("") + '</div><p class="subtle" id="stage-hint" aria-live="polite">' + stageHint(locked.length) + '</p></fieldset>';
+  }
+  function selectedStages() {
+    return [...dialog.querySelectorAll('input[name="stage"]:checked')].map(input=>input.value);
+  }
+  function updateStageHint() {
+    const sections = ARMIES.get(raw.army).sections;
+    const unused = selectedStages().filter(stage => {
+      const match = item => !item.hidden && Roster.stageOf(item) === stage;
+      return !roster.stages.includes(stage) &&
+        !sections.some(s=>match(s) || s.forms.some(f=>!f.hidden && (match(f) || Roster.options(f).some(match))));
+    });
+    $("stage-hint").textContent = unused.length ? t("Для этого листа нет дополнений из ") + unused.join(", ") + "." :
+      stageHint(roster.stages.length);
+  }
   function armies(newRoster = false) {
     open(newRoster ? "new" : "armies", newRoster ? t("Армия нового ростера") : t("Выбор армии"),
       '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="' + t("Найти армию") + '" placeholder="' + t("Найти армию…") + '"></label>' +
-      '<label class="house-check"><input id="new-house" type="checkbox">' + t("Показать дополнения к официальным листам") + '</label><div id="army-options"></div>');
+      stageControls() + '<div id="army-options"></div>');
     $("army-search").value = picker.query;
     filterArmies(picker.query);
     dialog.scrollTop = picker.top;
@@ -367,13 +396,9 @@
     open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
       raw.budget + '"></label>' +
-      (roster.hasExpansions && !ARMY_INDEX[raw.army].stage ?
-        '<label class="house-check"><input id="house-mode" type="checkbox"' +
-        (roster.showExpansions ? ' checked' : '') + (roster.usesExpansions ? ' disabled' : '') + '>' +
-        t("Показать дополнительные формации и улучшения") + '</label>' +
-        '<p class="subtle">' + t(roster.usesExpansions ? "Чтобы скрыть дополнения, уберите их формации и улучшения из ростера." :
-          "Пометка появится, когда вы добавите формацию или улучшение из дополнения.") + '</p>' : '') +
+      stageControls(roster) +
       '<button class="primary">' + t("Применить") + '</button></form>');
+    updateStageHint();
   }
   function editor(id, keep = false) {
     const e = roster.entries.find(entry => entry.id === id);
@@ -383,12 +408,12 @@
     const opts = Roster.options(e.form);
     const mounts = new Map();
     opts.forEach((opt,i) => {
-      if (!opt.mountChoice) return;
+      if (!opt.mountChoice || opt.hidden || !Roster.stageAllowed(opt,roster)) return;
       if (!mounts.has(opt.group)) mounts.set(opt.group, []);
       mounts.get(opt.group).push(i);
     });
     const rows = opts.map((opt, i) => {
-      if (opt.hidden || (opt.expansion && !roster.showExpansions)) return "";
+      if (opt.hidden || !Roster.stageAllowed(opt,roster)) return "";
       if (opt.conditional && !opt.mountChoice && !e.counts[i] && !Roster.maximum(opt,e,roster)) return "";
       if (opt.mountChoice) {
         const indices = mounts.get(opt.group);
@@ -531,13 +556,18 @@
     if (act === "choose") {
       navigate("builder");
       const slug = button.dataset.army;
-      const enableExpansions = $("new-house").checked;
+      const selected = selectedStages();
       if (modal !== "new" && slug === raw.army) close();
       else {
         const saved = modal !== "new" && [...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0];
         switchTo(saved || Roster.create(slug));
       }
-      if (enableExpansions && roster.hasExpansions && !roster.showExpansions) { raw.showExpansions = true; hasEdits = true; renderAll(); }
+      // Choosing a saved list must not clear its existing preferences.
+      if (selected.some(stage=>!roster.enabledStages.includes(stage))) {
+        raw.enabledStages = [...new Set([...roster.enabledStages,...selected])];
+        hasEdits = true;
+        renderAll();
+      }
     }
     if (act === "add") {
       const section = ARMIES.get(raw.army).sections[Number(button.dataset.section)], form = section.forms[Number(button.dataset.form)];
@@ -629,6 +659,7 @@
     if (e.target.id === "form-search") { search = e.target.value.trim().toLowerCase(); renderCatalogue(); }
   });
   document.addEventListener("change", async e => {
+    if (modal === "settings" && e.target.name === "stage") updateStageHint();
     if (e.target.dataset.report) {
       const key=e.target.dataset.report;
       if (key==="format") reportFormat=e.target.value;
@@ -662,8 +693,7 @@
     const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
     if (!Number.isSafeInteger(budget) || budget <= 0) return;
     raw.title = title; raw.budget = budget;
-    if ($("house-mode")) raw.showExpansions = roster.usesExpansions || $("house-mode").checked;
-    if ($("house-mode") && !raw.showExpansions && ARMIES.get(raw.army).sections[sectionFilter]?.expansion) sectionFilter = "";
+    raw.enabledStages = selectedStages();
     if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
     hasEdits = true; renderAll(); close();
   });

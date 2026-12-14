@@ -13,6 +13,10 @@ const Roster = (() => {
   const options = form => form.options || [];
   const stageNames = ["Developmental","Experimental"];
   const stageOf = item => item.expansion || ARMY_INDEX[item.sourceArmy || item.ally]?.stage;
+  function stageAllowed(item, roster) {
+    const stage = stageOf(item);
+    return !stage || roster.enabledStages.includes(stage);
+  }
   const initial = opt => opt.initial ?? opt.min ?? 0;
   // Compact shared rosters omit counts equal to initial. New purchases can use a different loadout.
   const startingQuantity = opt => opt.equipment ? 0 : initial(opt);
@@ -67,12 +71,11 @@ const Roster = (() => {
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
     const roster = {army: raw.army, budget: raw.budget, entries: [], messages: [], total: 0};
-    // The base list and actual purchases determine the badges. Ignore status fields
-    // in imports and keep the old houseRules bit solely for expansion visibility.
+    // Only the list and purchases set badges. The two visibility preferences can
+    // also enable unused categories without affecting the status of the roster.
     const baseStage = ARMY_INDEX[raw.army].stage;
     const sections = ARMIES.get(raw.army).sections;
     const stages = new Set([baseStage]);
-    roster.hasExpansions = sections.some(s=>s.expansion);
     roster.usesExpansions = false;
     for (const item of raw.entries) {
       const section = sections.find(s=>s.name===item.section);
@@ -110,7 +113,10 @@ const Roster = (() => {
       for (const stage of entry.extraStages) stages.add(stage);
     }
     roster.stages = stageNames.filter(stage=>stages.has(stage));
-    roster.showExpansions = roster.usesExpansions || (raw.showExpansions ?? raw.houseRules) === true || Boolean(baseStage && roster.hasExpansions);
+    // The old single switch exposed Developmental expansion sections and upgrades.
+    const enabled = Array.isArray(raw.enabledStages) ? raw.enabledStages :
+      (raw.showExpansions ?? raw.houseRules) === true ? ["Developmental"] : [];
+    roster.enabledStages = stageNames.filter(stage=>stages.has(stage) || enabled.includes(stage));
     for (const entry of roster.entries) {
       entry.total = entryCost(entry, roster);
       if (!Number.isSafeInteger(entry.total)) throw new Error(t("Не удалось рассчитать стоимость ") + entry.name);
@@ -173,8 +179,8 @@ const Roster = (() => {
   function portable(raw, roster) {
     const copy = structuredClone(raw);
     delete copy.houseRules;
-    if (roster.showExpansions && !ARMY_INDEX[raw.army].stage) copy.showExpansions = true;
-    else delete copy.showExpansions;
+    delete copy.showExpansions;
+    copy.enabledStages = [...roster.enabledStages];
     if (roster.stages.length) copy.stages = [...roster.stages];
     else delete copy.stages;
     for (const [i,entry] of roster.entries.entries()) {
@@ -211,5 +217,5 @@ const Roster = (() => {
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {stageNames, stageOf, displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, explicitWeapons, titanLegionCost, uuid};
+  return {stageNames, stageOf, stageAllowed, displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, explicitWeapons, titanLegionCost, uuid};
 })();
