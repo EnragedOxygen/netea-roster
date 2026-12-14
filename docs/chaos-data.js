@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   function opt(name, cost, max = 1, more = {}) { return {name, cost, max, ...more}; }
-  function form(name, units, cost, options = [], more = {}) { return {name, units, cost, options, composition:describeFormation, ...more}; }
+  function form(name, units, cost, options = [], more = {}) { return {name, units, cost, options, composition:describeFormation,unitCounts:(e,r)=>formationContents(e,r).parts, ...more}; }
   function section(name, forms, note = '') { return {name, forms, note}; }
   function unique(name, units, cost, options = []) { return form(name, units, cost, options, {max:1}); }
   function oneOf(names, prices, group, min = 0, max = 1) {
@@ -44,7 +44,7 @@
     'Chaos Space Marine':'Chaos Space Marines', Rhinos:'Chaos Rhinos', 'Land Raiders':'Chaos Land Raiders', Vindicators:'Chaos Vindicators',
     Dreadnoughts:'Chaos Dreadnoughts', Cruiser:'Devastation Class Cruiser'
   };
-  function describeFormation(e, roster) {
+  function formationContents(e, roster) {
     const parts = {};
     const extra = [];
     function addTerms(text, multiplier) {
@@ -83,6 +83,10 @@
       if (leader) addTerms(leader, -1);
     }
     if (qty(e,'Daemonic Pact') && e.form.podPassengers) extra.push('1 × ' + (roster.army.endsWith('red-corsairs') ? 'Minor' : 'Lesser') + ' Daemon в пуле');
+    return {parts,extra};
+  }
+  function describeFormation(e,roster) {
+    const {parts,extra}=formationContents(e,roster);
     return [Roster.counted(parts), ...extra].filter(Boolean).join(' · ') || (e.name === 'Daemon Pool' ? 'Пул пуст' : 'Состав не выбран');
   }
 

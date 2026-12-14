@@ -3,7 +3,7 @@
 // Each block follows the formation, upgrade and support tables of one dated source.
 // Unit deltas are applied before composition, validation and reference lookup.
 (() => {
-  let army, section, rating, source;
+  let army, section, rating, source, amend;
   const parts = spec => {
     const out = {};
     for (const token of spec.split(",").filter(Boolean)) {
@@ -41,6 +41,10 @@
   const replaces=(from,n,list)=>g(from+" variants",n,list).map(x=>({...x,delta:{...x.delta,[from]:-1}}));
   const mix=(n,list,group="Composition")=>g(group,n,list,n).map((x,i)=>({...x,initial:i?0:n}));
   const gear=(group,n,list)=>g(group,n,list,n).map(x=>({...x,equipment:true}));
+  // Keep the PDF data intact. Local decisions appear separately in the memo and reports.
+  function ruling(text) {
+    REFERENCE_DATA.armies["netea-"+source.id].ruleIntro+="<p><strong>Wargames Siberia · Group ruling</strong></p><p>"+text+"</p>";
+  }
   function start(index,strategy,initiative) {
     source=DEVELOPMENT_SOURCES[index];
     const {id,title,stage,url,version,pdf,profiles,special,initiativeText}=source;
@@ -58,6 +62,11 @@
     REFERENCE_DATA.armies[slug]={strategy,initiativeText:initiativeText||"<p>Initiative rating · "+(initiative==="—"?"not specified in this list":initiative)+"</p>",profiles:[],rules:ruleIds,ruleIntro:"",pdf};
     const sourceForArmy=source;
     const cards=new Map(profiles.map(p=>[p.name,p]));
+    amend=(name,change)=>{
+      const original=cards.get(name);
+      if (!original) throw Error(slug+" / "+name);
+      cards.set(name,{...original,...change(original,cards)});
+    };
     const resolve=e=>{
       const raw=units(e), names={}, selected=new Set();
       for (const [key,count] of Object.entries(raw)) {
@@ -79,13 +88,8 @@
           }
         }
       }
-
-
-
-
-
-
-
+      const bonus=e.form.poolUnit?.(e);
+      if (bonus) for (const id of sourceForArmy.matches[bonus]) selected.add(cards.get(id));
       return {initiative:typeof e.form.initiative==="function"?e.form.initiative(e):e.form.initiative,
         units:[],profiles:[...selected],parts:names};
     };
@@ -224,6 +228,11 @@
   }
   {
     start(1,5,"1+");
+    ruling("Land Raider Terminus uses the standard Land Raider’s Armour, CC and FF pending clarification. Devastators may take the Terminus only, following the author’s forum post 420511.");
+    amend("Land Raider Terminus",(p,cards)=>{
+      const {armour,cc,ff}=cards.get("Land Raider");
+      return {armour,cc,ff,notes:notes(p,"Group ruling · Armour, CC and FF borrowed from the standard Land Raider. These fields are missing from the Terminus reference sheet.")};
+    });
     S("Apocrypha of Skaros Detachments"); unique("Supreme Commander");
     const as=g("Armoured Support",2,pred.split("|").map(x=>x+":50").join("|")+"|Vindicator:50");
     const dr=g("Dreadnoughts",2,"Hellfire Dreadnought:50|Tactical Dreadnought:50");
@@ -232,7 +241,8 @@
     const rz=o("Razorback",q=>[0,25,50,100][q]||0,3);
     F("Armoury",175,"3 Anti-Personnel Support Weapon,3 Anti-Tank Support Weapon",[c,dr,l,sw]);
     F("Bike",200,"5 Bike",[as,c,swap("Bike","Attack Bike",5)]);
-    transport(F("Devastator",250,"4 Devastator",[rhino(2),c,dr,h,l,t,rz,sw]));
+    transport(F("Devastator",250,"4 Devastator",[rhino(2),c,dr,h,
+      {...l,max:0,conditional:true,note:"Legacy choice. Remove this Land Raider. Only the Terminus is available to Devastators."},t,rz,sw]));
     F("Land Raider",325,"4 Land Raider",[as,c,o("Terminator",75,4),h,t]);
     F("Land Speeder",200,"5 Land Speeder",[c,speeders(25)]);
     F("Predator",250,"",[mix(4,pred),as.map(x=>({...x,name:"+ "+x.name})),c,l,t,h]);
@@ -292,6 +302,11 @@
   }
   {
     start(3,5,"1+"); unique("Venerable Supreme Commander");
+    ruling("Reaver Titans use DC6 and 4 Void Shields. Warlord Titans use DC8 and 6 Void Shields. Only standard Dreadnoughts may be replaced by an Ironclad or Venerable Dreadnought. Warhound Packs may mix variants at +25 points per Tank Hunter.");
+    for (const [name,dc,shields] of [["Reaver Titan",6,4],["Warlord Titan",8,6]]) {
+      amend(name,p=>({notes:notes({...p,notes:p.notes.map(body=>body.replace(/DC\d+, \d+ Void Shields/,"DC"+dc+", "+shields+" Void Shields"))},
+        "Group ruling · The Reaver and Warlord durability values in the Iron Hands PDF have been swapped.")}));
+    }
     const a=S("Clan Detachments"),d="Dreadnought|Hellfire Dreadnought|Siege Dreadnought";
     const dr=g("Dreadnoughts",2,"Ironclad upgrade:25:2:-1 Dreadnought,Ironclad Dreadnought|+ Dreadnought:50:2:Dreadnought|+ Hellfire:50:2:Hellfire Dreadnought|+ Siege:50:2:Siege Dreadnought|Ironclad Dreadnought:75");
     const v=swap("Dreadnought","Venerable Dreadnought",1,50);
@@ -312,9 +327,29 @@
     air("Titan Legion and Iron Hand Air Forces"); F("Storm Talon",200,"2 Storm Talon");
     for (const [name,n,cost,variant] of [["Reaver",1,650,"Close Assault:25"],["Warhound",2,500,"Tank Hunter:25"],["Warhound",1,275,"Tank Hunter:25"],["Warlord",1,825,"Deathstrike"]]) {
       const spec=name+" Titan";
-      F(name+(n>1?" Pack":" Titan"),cost,n+" "+spec,[replaces(spec,n,(name==="Warlord"?"":"Fire Support:0:"+n+":"+spec+" (Fire Support)|")+variant.split(":")[0]+":"+(variant.split(":")[1]||0)+":"+n+":"+spec+" ("+variant.split(":")[0]+")")]);
+      const f=F(name+(n>1?" Pack":" Titan"),cost,n+" "+spec,[replaces(spec,n,(name==="Warlord"?"":"Fire Support:0:"+n+":"+spec+" (Fire Support)|")+variant.split(":")[0]+":"+(variant.split(":")[1]||0)+":"+n+":"+spec+" ("+variant.split(":")[0]+")")]);
+      // The reference combines multiple variants on one card, separated by headings.
+      for (const label of ["Standard",...f.options.map(x=>x.name)]) {
+        const key=label==="Standard"?spec:spec+" ("+label+")";
+        view(f,key,(e,q)=>[[q,label,p=>{
+          const heading=label==="Fire Support"?"Support":label;
+          let active=false;
+          return {weapons:p.weapons.filter(([row])=>{
+            if (/^\(.+\)$/.test(row)) {
+              active=row==="("+heading+")";
+              return false;
+            }
+            return active;
+          })};
+        },spec]]);
+      }
     }
     for (const f of forms()) {
+      for (const key of ["Ironclad upgrade","Venerable Dreadnought"]) if (has(f,key)) {
+        const other=key==="Ironclad upgrade"?"Venerable Dreadnought":"Ironclad upgrade";
+        alter(f,key,{note:"Replaces a standard Dreadnought only. Hellfire and Siege are ineligible.",
+          limit:e=>Math.max(0,Math.min(key==="Ironclad upgrade"?2:1,qty(e,"Dreadnought")+qty(e,"+ Dreadnought")-qty(e,other)))});
+      }
       if (has(f,"Razorback")) {
         alter(f,"Razorback",{limit:e=>Math.max(0,4-(f.base.Razorback||0)-2*qty(e,"Land Raider"))});
         f.adjust=u=>{
@@ -347,7 +382,8 @@
     const c=g("Commander",1,"Emperor's Champion:50|Castellan:50|Chaplain:50|Marshall:100");
     const v=o("Vindicator",50,2), l=g("Land Raiders",4,"Land Raider:75|Land Raider Crusader:75");
     S("Black Templars Detachments");
-    transport(F("Crusaders",275,"6 Tactical",[rhino(3),c,o("Dreadnought",50,2),hunter,l,o("2 Neophyte",50,1,"2 Neophyte,Rhino"),razor(8)]));
+    transport(F("Crusaders",275,"6 Tactical",[rhino(3),c,o("Dreadnought",50,Infinity,"Dreadnought",{note:"50 points each. No upper limit is specified in this list."}),hunter,l,o("2 Neophyte",50,1,"2 Neophyte,Rhino"),razor(8)]));
+    ruling("Crusaders may add Dreadnoughts at 50 points each. No upper limit is specified in this list.");
     ratio(2,"Crusaders",S("Support Detachments","≤ 2 per Crusaders Detachment"));
     F("Assault",175,"4 Assault",[c,v]);F("Bike",200,"5 Bike",[c,swap("Bike","Attack Bike"),o("Neophyte Biker",35,3)]);
     F("Land Raider",325,"4 Land Raider",[swap("Land Raider","Land Raider Crusader",4),c,hunter,v]);
@@ -368,7 +404,8 @@
   }
   {
     start(5,5,"1+");unique("Thousand Sons Praetor","Sekhmet Terminator Cabal");
-    const arc=g("Cult Arcana",1,"Athanaean:75|Corvidae:75|Pavoni:25|Pyrae:25|Raptora:50");
+    ruling("Sky-hunter Squads cost 250 points per unit, 1,500 for six. Each distinct Cult Arcana upgrade may be purchased once for an eligible formation, outside the two Legion Upgrades. For Legion Drop Pods, treat the Tetsujin reference as the listed Devastation Class Cruiser. A Legion Battle Barge may also launch them.");
+    const arc=g("Cult Arcana",5,"Athanaean:75:1|Corvidae:75:1|Pavoni:25:1|Pyrae:25:1|Raptora:50:1");
     const c=g("Commander",1,"Thousand Sons Centurion:50|Numerologist Forge Lord:75|Prosperine Sorcerer:75|Thousand Sons Praetor:100");
     const eagle=o("Legion Storm Eagle Gunship",150,4), l=o("Legion Land Raider",75,8), sp=o("Legion Spartan",125,4);
     const a=S("Line Formations");
@@ -385,12 +422,16 @@
     F("Contemptor Dreadnought Talon",200,"4 Legion Contemptor Dreadnought",[arc,o("Legion Drop Pods",25,1,"Drop Pod"),swap("Legion Contemptor Dreadnought","Contemptor-Osiron Dreadnought",1,75)]);
     F("Osiraean Saturnine Dreadnought Talon",350,"2 Osiraean Saturnine-Chiron Dreadnought",[o("2 Osiraean Saturnine-Chiron Dreadnought",350)]);
     ratio(2,a,S("Support Formations","≤ 2 per Line Formation · ≤ 1 non-Walker AV"));
-    F("Sky-hunter Squads",250,"6 Legion Sky-hunter Squad",[arc,c]);
+    F("Sky-hunter Squads",6*250,"6 Legion Sky-hunter Squad",[arc,c]).note="6 × 250 points. The price in the list is per unit.";
     rows("Land Speeder Squadron:200:4 Legion Land Speeder|Javelin Squadron:200:4 Legion Javelin",[arc]);
     F("Castellax-Achea Automata Maniple",275,"6 Castellax-Achea Automata");
     F("Whirlwind Squadron",300,"4 Legion Hyperios Missile Tank",[o("Scorpius",0,1,"-4 Legion Hyperios Missile Tank,4 Legion Scorpius Missile Tank")]);
     F("Sicaran Battle Tank Squadron",200,"2 Legion Sicaran Battle Tank",[o("2 Legion Sicaran Battle Tank",200),swap("Legion Sicaran Battle Tank","Legion Sicaran Omega",4)]);
     F("Orbital Support",150,"Legion Devastation Class Cruiser",[swap("Legion Devastation Class Cruiser","Legion Battle Barge",1,200)],1);
+    for (const f of forms()) if (possible(f,"Drop Pod")) {
+      check(f,(e,r)=>numberOf(e,"Drop Pod")&&!selected(r,"Orbital Support").length&&
+        "Legion Drop Pods require a Legion Devastation Class Cruiser or Legion Battle Barge.");
+    }
     rules(r=>r.entries.filter(e=>/^(Whirlwind|Sicaran)/.test(e.name)).length>selected(r,a).length&&"Non-Walker AV · ≤ 1 per Line Formation");
     for (const s of army.sections) for (const f of s.forms) check(f,e=>["Commander",l.name,sp.name,eagle.name].filter(k=>qty(e,k)).length>2?"Legion Upgrades · ≤ 2":f.options.some(x=>x.group==="Cult Arcana")&&!qty(e,"Cult Arcana")&&["Commander","Sekhmet Terminator Cabal","Contemptor-Osiron Dreadnought"].some(x=>qty(e,x))?"Cult Arcana required":"");
     const b=S("Lords of War","0–1 per full 1,000 points");rows("Fellblade:325:Legion Fellblade|Falchion:350:Legion Falchion|Glaive:350:Legion Glaive|Ascalon:325:Legion Ascalon");
@@ -429,7 +470,7 @@
         const previous=f.views?.[key];
         view(f,key,(e,n)=>{
           const rows=previous?previous(e,n):[[n]];
-          const school=arc.find(x=>qty(e,x.name))?.name;
+          const school=arc.filter(x=>qty(e,x.name)).map(x=>x.name).join(", ");
           if (!qty(e,"Numerologist Forge Lord")) return rows;
           const chosen=target?available[target(e).indexOf(1)]?.label:null;
           return rows.flatMap(([count,label,mod])=>{
@@ -448,6 +489,7 @@
   const guard=(lost=0)=>rules(r=>sum(r.entries,"Commissar")>Math.ceil(r.budget/500)-lost&&"Commissar · ≤ "+(Math.ceil(r.budget/500)-lost));
   {
     start(6,2,"2+"); guard();
+    ruling("Artillery Batteries and Tank Platoons may mix the listed unit types within their formation size.");
     rules(r=>sum(r.entries,"Commissar")&&selected(r,"Cadian Regimental HQ").some(e=>!qty(e,"Commissar"))&&"The first Commissar must join the Supreme Commander.");
     const a=S("Cadian Shock Troops Companies","≤ 3 upgrades per company");
     const u=[comm,o("4 Support Squad",100),o("6 Infantry",100),o("4 Kasrkin",100),o("Battle Psyker",25,2),o("3 Sabre Platform",50),o("Sniper",25,2),o("Stormlord",150,2)];
@@ -477,6 +519,19 @@
     F("Airborne Support Platoon",250,"4 Fire Support Squad,Infantry,Commander,3 Valkyrie",[support,o("Mortars",0,1,"-4 Fire Support Squad,4 Mortar")]);
     rows("Veterans:200:8 Veteran:1|Airborne Stormtroopers:350:8 Stormtrooper,4 Valkyrie",[comm]);
     rows("Vulture Punishers:300:6 Vulture Punisher|Vultures:300:4 Vulture",[comm,v,tor]);
+    ruling("In Vulture Punishers, up to two Vultures or Vulture Punishers in total may be replaced by Tornados.");
+    // Old saves only replaced regular Vultures. Allow either type when both are present.
+    const punisher=forms().find(f=>f.name==="Vulture Punishers");
+    alter(punisher,tor.name,{delta:{"Vulture Tornado":1},note:"Replace up to two Vultures or Vulture Punishers in total."});
+    const fromBase="Tornados replacing Punishers";
+    punisher.options.push(o(fromBase,0,2,"",{conditional:true,configuration:true,
+      limit:e=>qty(e,"2 Vulture")?qty(e,tor.name):0,
+      note:"Remaining Tornados replace regular Vultures."}));
+    punisher.adjust=(u,e)=>{
+      const n=qty(e,tor.name), regular=Math.min(u.Vulture||0,Math.max(0,n-qty(e,fromBase)));
+      u.Vulture=(u.Vulture||0)-regular;
+      u["Vulture Punisher"]-=n-regular;
+    };
     F("Airborne Ogryn Company",275,"4 Ogryn,Bone’ead,4 Valkyrie",[comm,og,v]);
     for (const sect of army.sections) for (const f of sect.forms) check(f,e=>qty(e,"Sentinels")===1&&"Sentinels · 2 required");
     for (const f of forms()) if (has(f,"Sky Talon")) {
@@ -489,7 +544,18 @@
     F("Orbital Support",150,"Lunar Class Cruiser",[swap("Lunar Class Cruiser","Emperor Class Battleship",1,50)],1);
   }
   {
-    start(8,"?","?"); unique("Regimental Commander");
+    start(8,2,"2+"); unique("Regimental Commander");
+    const cavalry="Group ruling · Strategy rating 2. Initiative rating 2+ for all formations except Titans, which have an initiative rating of 1+.";
+    REFERENCE_DATA.armies["netea-"+source.id].initiativeText="<p>"+cavalry+"</p>";
+    // The source is silent on ratings. Put the agreed values alongside that caveat.
+    const caveat=REFERENCE_DATA.armies["netea-"+source.id].rules.map(key=>REFERENCE_DATA.rules[key]).find(rule=>rule.name==="Initiative & strategy");
+    if (caveat) caveat.body+="<p>"+cavalry+"</p>";
+    ruling("The Regimental Commander uses the Dragoon Commander profile with Supreme Commander. Only one per army.");
+    amend("Regimental Commander",(p,cards)=>{
+      const base=cards.get("Dragoon Commander");
+      return {...base,name:p.name,abilities:[...base.abilities,"Supreme Commander"],
+        notes:[...base.notes.map(s=>s.replace(/\bCommander\b/,"Supreme Commander")),"<p>Group ruling · Dragoon Commander profile with Supreme Commander, 0–1 per army. Supreme Commander follows the author’s forum post 621303.</p>"]};
+    });
     rules(r=>sum(r.entries,"Commissar")>Math.floor(r.budget/500)&&"Mounted Commissars · 1 per 500 points");
     const a=S("Mounted Battalions","2+ Dragoon Battalions");
     const dr=o("4 Dragoon",50);
@@ -501,7 +567,7 @@
     rows("Recon Company:150:6 Lancer|Tachanka Company:125:6 Tachanka|Tank Company:300:6 Ragnarok|Assault Gun Battery:400:6 Volos",[comm]);
     F("Regimental Artillery Battery",150,"3 Horse Limber,3 Heavy AA Gun",[comm,o("Howitzers",0,1,"-3 Heavy AA Gun,3 Howitzer")]);
     F("Heavy Tank Company",200,"Baneblade",[comm,swap("Baneblade","Shadowsword")]);
-    air("Imperial Navy & Titan Legions");navy();rows("Warhound Pack:500:2 Warhound Titan|Warlord Titan:825");
+    air("Imperial Navy & Titan Legions");navy();rows("Warhound Pack:500:2 Warhound Titan|Warlord Titan:825",[],"1+");
     const priority=e=>["Dragoon Battalion","Lancer Battalion"].includes(e.name);
     rules(r=>r.entries.some(e=>priority(e)&&!qty(e,"Commissar")) && r.entries.some(e=>!priority(e)&&qty(e,"Commissar")) &&
       "Mounted Commissars · assign to Dragoon and Lancer Battalions first");
@@ -574,7 +640,9 @@
   }
   {
     start(10,"4 / 5","1+");
-    const grand=r=>r.entries.filter(e=>!e.form.ally&&e.section!=="Individuals").length>r.entries.filter(e=>e.form.ally).length;
+    ruling("A formation may take one or two Harlequin Venoms for 25 points. They cannot carry a full Troupe or Mimic. The Grand Masque majority counts formations on both sides, excluding Individuals. Compare allied aircraft and spacecraft with allied ground units, excluding characters and Individuals.");
+    const formation=e=>(e.form.originalSection||e.section)!=="Individuals";
+    const grand=r=>r.entries.filter(e=>formation(e)&&!e.form.ally).length>r.entries.filter(e=>formation(e)&&e.form.ally).length;
     army.strategy=r=>grand(r)?(sum(r.entries,"Great Harlequin")?5:4):
       REFERENCE_DATA.armies[r.entries.find(e=>e.form.ally)?.form.ally]?.strategy??4;
     unique("Great Harlequin","Solitaire");
@@ -582,7 +650,8 @@
     F("Laughing God",0,"Cegorach",[],1,"—");
     gate().costFn=(e,r)=>sum(r.entries,"Great Harlequin")?0:50;
     rules(r=>selected(r,"Laughing God").length&&!sum(r.entries,"Great Harlequin")&&"Laughing God requires a Great Harlequin.");
-    const l=o("Troupe Leader",50),t=[o("Shadowseer",50),o("Solitaire",125),o("Harlequin Venom",q=>25*Math.ceil(q/2),10),waves(10),o("Raider",50,5),o("Barge of Pleasure",125,2)];
+    const l=o("Troupe Leader",50),t=[o("Shadowseer",50),o("Solitaire",125),o("Harlequin Venom",q=>25*Math.ceil(q/2),2,"Harlequin Venom",{
+      note:"One or two for 25 points. Two cannot carry a full Troupe or Mimic. Choose another transport or deploy on foot."}),waves(10),o("Raider",50,5),o("Barge of Pleasure",125,2)];
     const a=S("Harlequin Warhosts");
     F("Troupe",250,"6 Player",[l,t,o("Death Jester",50,2),o("Great Harlequin",125)]);
     ratio(2,a,S("Harlequin Troupes","≤ 2 per Warhost"));
@@ -596,13 +665,23 @@
       rules(r=>{
         const entries=r.entries.filter(e=>e.form.ally===slug).map(e=>({...e,section:e.form.originalSection,form:e.form.originalForm}));
         if(!entries.length)return "";
-        const air=entries.filter(e=>/Aircraft/.test(e.section)).length;
-        if(air>entries.length-air)return "Aircraft and spacecraft require equivalent ground formations.";
-        return host.validate({...r,army:slug,entries},host).join(" ");
+        const local={...r,army:slug,entries};
+        const characters=new Set(REFERENCE_DATA.armies[slug].profiles.map(i=>REFERENCE_DATA.profiles[i]).filter(p=>p.type==="CH").map(p=>p.name));
+        let ground=0,air=0;
+        for (const e of entries.filter(formation)) {
+          // Count the actual complement after additions and replacements, before localization.
+          for (const [unit,n] of Object.entries(e.form.unitCounts(e,local))) {
+            if (n<=0||characters.has(unit)||unit==="Pin-Point") continue;
+            if (e.section.includes("Aircraft")||unit==="Slavebringer") air+=n;
+            else ground+=n;
+          }
+        }
+        if (air>ground) return "Allied aircraft and spacecraft ("+air+") exceed allied ground units ("+ground+").";
+        return host.validate(local,host).join(" ");
       });
     }
     rules(r=>new Set(r.entries.map(e=>e.form.ally).filter(Boolean)).size>1&&"Choose either Biel-Tan or Dark Eldar.",
-      r=>sum(r.entries,"Great Harlequin")&&r.entries.filter(e=>e.form.ally).length>=r.entries.filter(e=>!e.form.ally&&e.section!=="Individuals").length&&"Great Harlequin requires more Harlequin formations than allies.");
+      r=>sum(r.entries,"Great Harlequin")&&!grand(r)&&"Great Harlequin requires more Harlequin formations than allies, excluding Individuals.");
     for (const f of forms()) {
       if (f.ally) {
         if (f.name==="Tormentor") {
@@ -624,6 +703,7 @@
   }
   {
     start(11,4,"2+");unique("Bonesinger");
+    ruling("Fusion Lance and Psychic Lance are each limited to one per Titan. Only Warlock Titans can take a Psychic Lance.");
     S("Individuals");gate();
     const a=S("Battle Titan Formations");
     for (const w of [true,false]) {
@@ -642,6 +722,7 @@
   {
     start(13,3,"2+");unique("Exodite Dragon King");
     S("Individuals");gate(2);F("Great Drake",50,"Great Drake",[],1);
+    ruling("The specific Wraithgate entry allows up to two Wraithgates.");
     rules(r=>selected(r,"Great Drake").length&&!sum(r.entries,"Dragonsinger")&&"Great Drake requires a Dragonsinger.");
     const a=S("Warhosts"),p=g("Character",1,"Exodite Dragon Prince:25|Dragonsinger:25");
     F("Exodite Dragon Knights",300,"8 Exodite Dragon Knight",[p,o("Exodite Dragon King",100,1,"Exodite Dragon King",{group:"Character"})]);
@@ -662,6 +743,9 @@
   }
   {
     start(14,3,"2+");
+    const edition=ARMY_INDEX["netea-"+source.id];
+    edition.date=edition.menuEdition="2.31b Beta";
+    ruling("This list uses the 2.31b Beta tables. Hell-Striders are fielded as six for 225 points. No price is listed for additional Hell-Striders.");
     const a=S("Battle Titans"),battle=section;
     const b=S("Greater Daemon Engines"),greater=section;
     const possession="Greater Daemon Possession";
@@ -683,6 +767,7 @@
     const c=S("Lesser Daemon Engines");
     for (const [name,n,cost,price,mark] of [["Hell-Scourge",2,225,75,"Slaanesh"],["Hell-Knight",3,225,60,"Slaanesh"],["Hell-Strider",6,225,0,"Slaanesh"],["Renegade Knight",2,225,75,"Chaos Undivided"],["Mauler Knight",2,225,75,"Khorne"],["Decay Knight",2,225,75,"Nurgle"],["Change Knight",2,225,75,"Tzeentch"],["Daemonic Assault Engine",4,225,55,"Khorne"],["Cannon of Khorne",4,200,45,"Khorne"]])
       tagged(mark,F(name,cost,n+" "+name,price?[o(name,price,2)]:[]));
+    forms().find(f=>f.name==="Hell-Strider").note="Six Hell-Striders for 225 points. No price is listed for additional units.";
     for (const mark of ["Chaos Undivided","Nurgle","Tzeentch"]) tagged(mark,F("Defiler · "+mark,200,"4 Retlaxi Pattern Defiler",[o("Retlaxi Pattern Defiler",45,2)]));
     S("Daemon Pool"); F("Lesser Daemons",15,"Lesser Daemon",[o("Lesser Daemon",15,299)],1,"—");
     air("Chaos Navy",4);rows("Hell Blade Squadron:200:3 Hell Blade Fighter|Hell Talon Squadron:225:2 Hell Talon Fighter-Bomber|Harbringer:350:Harbringer Bomber|Chaos Battleship:200:Despoiler Class Battleship:1");
@@ -700,7 +785,7 @@
     S("World Eaters Core Formations","≤ 4 upgrades");
     const w=g("Assault Walkers",2,"Defiler:75|2 World Eaters Dreadnought:75");
     const fav=o("Favoured of Khorne",50,1,"Blood Lord");
-    const pact=[o("Daemonic Pact",25,1,"Daemonic Pact,Lesser Daemon"),o("Keeper of Chains",25),o("Keeper of Skulls",50)];
+    const pact=[o("Daemonic Pact",25),o("Keeper of Chains",25),o("Keeper of Skulls",50)];
     const prince=unit=>o("Daemon Prince",50,1,"-1 Skull Lord,-1 "+unit+",Daemon Prince");
     const tr=n=>[o("Dreadclaws",n*5,1,"-"+n/2+" Rhino,Dreadclaws"),g("Transport",n/4,"2 Slaughterfiend:125:"+n/4+":-2 Rhino,2 Slaughterfiend|2 Land Raider:125:"+n/4+":-2 Rhino,2 Land Raider"),o("No Rhinos",0,1,"-"+n/2+" Rhino")];
     const core="Berzerker Retinue";
@@ -725,7 +810,26 @@
       const p=name==="Bloodthirster"?50:15;
       F(name,p,name,[o(name,p,299)],1,"—");
     }
+    ruling("Each Daemonic Pact, including the built-in Pact of a Possessed Retinue, adds one free Bloodletter or Flesh Hound to the army’s Daemon Pool.");
+    const lesser=["Bloodletter","Flesh Hound"], gift="Free Lesser Daemon";
+    army.pool=r=>{
+      const total={},free={};
+      const pacts=r.entries.reduce((n,e)=>n+numberOf(e,"Daemonic Pact"),0);
+      for (const key of ["Bloodthirster",...lesser]) {
+        free[key]=sum(r.entries,gift+" · "+key);
+        total[key]=free[key]+selected(r,"Daemon Pool").reduce((n,e)=>n+numberOf(e,key),0);
+      }
+      const pending=pacts-countOf(free,...lesser);
+      if (pending>0) total["Lesser Daemon (unassigned)"]=pending;
+      return pacts?"Daemon Pool · "+Roster.counted(total)+" · "+pacts+" free from Daemonic Pact"+(pacts===1?"":"s"):"";
+    };
     for (const f of forms()) {
+      if (possible(f,"Daemonic Pact")) {
+        const choices=pick(f,gift,lesser.map(k=>[k]),e=>numberOf(e,"Daemonic Pact"),true);
+        f.note="Each Daemonic Pact adds one free Lesser Daemon to the army’s Daemon Pool. Select its type below.";
+        f.poolUnit=e=>lesser[choices(e).indexOf(1)];
+        view(f,"Daemonic Pact",(e,n)=>[[n,f.poolUnit(e)?"Daemon Pool · "+f.poolUnit(e):""]]);
+      }
       for (const key of ["World Eaters Bike","World Eaters Terminator","No Rhinos"]) alter(f,key,{configuration:true});
       if (has(f,"Daemon Prince")) {
         f.options.push(o("Wings",0,1,"",{configuration:true,conditional:true,limit:e=>qty(e,"Daemon Prince")}));
@@ -774,7 +878,7 @@
     const a=S("Dark Mechanicum Cohort","≤ 3 upgrades");
     const tr=n=>g(n,1,[2,3,4].map(q=>q+" "+n+":"+((q-1)*25)).join("|"));
     const t=tr("Triaros"),k=g("Krios",1,"2 Krios Battle Tank:75|Krios Venator:50|2 Krios Venator:100");
-    const i=o("Warpcrawler Icarus",75),s=o("2 Dark Servitor",25),c=o("Warpcrawler",50),r=g("Robots",1,"2 Tainted Robot:50|Replace Praetorians:0:1:-2 Dark Preatorian,2 Tainted Robot"),h=o("Tech-Heretek",25);
+    const i=o("Warpcrawler Icarus",75),s=o("2 Dark Servitor",25),c=o("Warpcrawler",50),r=g("Robots",2,"2 Tainted Robot:50:1|Replace Praetorians:0:1:-2 Dark Preatorian,2 Tainted Robot"),h=o("Tech-Heretek",25);
     const hf=g("Hell-Forged",1,"Defiler:75|2 Defiler:125|Decimator:75|2 Decimator:125|2 Forgefiend:100|2 Maulerfiend:100");
     F("Dark Vanguard",225,"8 Dark Vanguard,Alpha Unit",[o("Dark Vanguard",25,3),s,t,i,k,hf]);
     F("Dark Rangers",200,"6 Dark Ranger,Alpha Unit",[r[0],t,s,c,i]);
@@ -785,7 +889,7 @@
     ratio(1,a,S("Support Maniples","≤ 1 per Cohort"));
     F("Tech-Guard",175,"5 Possessed Kataphron",[h,r[0],hf]);rows("Armored Vanguard:225:6 Krios Battle Tank|Armored Support:250:6 Krios Venator",[k]);
     F("Drone Unit",150,"4 Mechanicum Blight-drone");
-    F("Engine Support",225,"4 War Dog",[gear("War Dog",4,"War Dog Autocannon|Thermal Spear")]);
+    F("Engine Support",225,"4 War Dog");
     for (const sect of army.sections) upgrades(sect.forms,3);
     ratio(1,a,S("Hell-Forged","≤ 1 per Cohort"));
     const dread=o("Dreadblade",125);
@@ -798,7 +902,17 @@
     F("Knight Tyrant",250,"Knight Tyrant",[o("Knight Tyrant",250),o("3 War Dog",150)],undefined,"1+");
     F("Hellforge Dreadblades",275,"2 Dreadblade",[o("2 War Dog Thrall",125)],undefined,"1+");
     rows("Mechanicum Hellbore:150:Mechanicum Hellbore:1|Corrupted Acastus:375:Corrupted Acastus:1");
+    ruling("Heavy Assault may both replace two Praetorians and add two Tainted Robots as one upgrade. Each War Dog may take either, both or neither of its two optional systems. This does not apply to War Dog Thralls.");
     for (const f of forms()) {
+      if (possible(f,"War Dog")) {
+        // Original Engine Support choice names are preserved for saved links.
+        const sets=[["War Dog Autocannon",[0]],["Thermal Spear",[1]],["War Dog Autocannon + Thermal Spear",[0,1]]];
+        const max=e=>numberOf(e,"War Dog");
+        f.options.push(...sets.map(([label])=>o(label,0,1,"",{configuration:true,group:"War Dog options",groupMin:0,groupMax:max,limit:max,
+          note:"Optional per War Dog. Leave unassigned for the base profile."})));
+        view(f,"War Dog",(e,n)=>[[n-qty(e,"War Dog options"),"Base profile"],
+          ...sets.map(([label,ids])=>[qty(e,label),label,p=>fitted(p,[...ids,2,3])])]);
+      }
       if (has(f,"2 Triaros")) {
         const needed=e=>{
           const u=units(e);
@@ -836,16 +950,21 @@
   }
   {
     start(17,3,"2+");unique("Daemonic Possession");
+    ruling("Each complete pair of Battle Titans unlocks three Lesser Chaos Titan formations and three Support formations. Warhounds do not unlock slots.");
     const a=S("Chaos Feral Battle Titans");
     const w="Assault Fist:15|Storm Caster:20|Hex Gatling:25|Doom Cannon:25";
     const ww="Talons|Hell Mortar|Hex Blaster|Cluster Missile";
     const up=[g("Chaos Mark",1,"Khorne:100|Slaanesh:125|Nurgle:125|Tzeentch:150",1),o("Daemonic Taint",75),o("Daemonic Aura",50)];
     for(const [name,n,price] of [["Carrion Lord",6,1000],["Warlord",4,600],["Reaver",3,500]])
       F(name+" Class Titan",price,name+" Class Titan",[gear("Weapons",n,n===3?"Energy Flail:10|Twin Hell Mortar:15|Scatter Blaster:30|Rocket Launcher:45":w),up,o("Daemonic Possession",100)],undefined,"1+");
-    ratio(1.5,a,S("Lesser Chaos Titan Formations","≤ 3 per 2 Battle Titans"));
+    function pairedSlots(name) {
+      const group=S(name,"≤ 3 per complete pair of Battle Titans");
+      rules(r=>selected(r,group).length>3*Math.floor(selected(r,a).length/2)&&group+" · 3 slots per complete pair of Battle Titans");
+    }
+    pairedSlots("Lesser Chaos Titan Formations");
     F("Warhound Class Titan",150,"Warhound Class Titan",[gear("Weapons",2,ww),up],undefined,"1+");
     F("Demon Knights",350,"4 Demon Knight",[gear("Weapons",4,ww)]);F("Deathwheel",275);
-    ratio(1.5,a,S("Support Formations","≤ 3 per 2 Battle Titans"));
+    pairedSlots("Support Formations");
     rows("Defiler Pack:250:4 Defiler|Soulgrinders:300:4 Soulgrinder|Chaos Marine Warband:355:8 Chaos Space Marine,Lord,4 Rhino|Obliterator Cult:350:4 Obliterator|Acolytes:150:8 Cultist,Heretek,Demonic Pact|Chosen:125:4 Chaos Space Marine");
     air("Aircraft Support");F("Hellblades",200,"3 Hellblade");
     const effects={Khorne:"+1DC +2CC attacks, Cannot sustain fire",Slaanesh:"+ 5cm movement",Nurgle:"+2DC, Cannot Triple Move",Tzeentch:"+1 Void Shield, EA +2 FF MW"};
@@ -881,7 +1000,24 @@
     F("Kataphron Maniple",200,"6 Kataphron",[c("Kataphron")]);
     air("Allies & Aircraft");
     F("Armigers",200,"4 Knight-Warglaive",[o("Helverins",0,1,"-4 Knight-Warglaive,4 Knight-Helverin")]);
-    check(F("Questoris Reliquae",350,"3 Relic Knight Styrix",[swap("Relic Knight Styrix","Relic Knight Magaera",3),o("Seneschal",25),swap("Relic Knight Styrix","Acastus Knight",1,125)]),e=>qty(e,"Acastus Knight")&&!qty(e,"Seneschal")&&"Acastus Knight requires a Seneschal.");
+    const relics=["Relic Knight Styrix","Relic Knight Magaera"], acastus=["Acastus Knight Porphyrion","Acastus Knight Mechanicus"];
+    const knights=F("Questoris Reliquae",350,"3 Relic Knight Styrix",[swap(...relics,3),o("Seneschal",25),o("Acastus Knight",125,1,"")]);
+    const host=pick(knights,"Seneschal host",relics.map(k=>[k]),e=>qty(e,"Seneschal")&&relics.every(k=>beforeAdjust(knights,e,k)>0)?1:0,true);
+    const variant=pick(knights,"Acastus variant",acastus.map(k=>[k]),e=>qty(e,"Acastus Knight"),true);
+    function carrier(e) {
+      const available=relics.filter(k=>beforeAdjust(knights,e,k)>0);
+      return available.length===1?available[0]:relics[host(e).indexOf(1)];
+    }
+    knights.adjust=(u,e)=>{
+      if (!qty(e,"Acastus Knight")||!qty(e,"Seneschal")) return;
+      const key=carrier(e);
+      if (!key) return;
+      u[key]--;
+      u[acastus[variant(e).indexOf(1)]||"Acastus Knight (choose variant)"]=1;
+    };
+    view(knights,"Seneschal",(e,n)=>[[n,qty(e,"Acastus Knight")?acastus[variant(e).indexOf(1)]:carrier(e)]]);
+    check(knights,e=>qty(e,"Acastus Knight")&&!qty(e,"Seneschal")&&"Acastus Knight requires a Seneschal.");
+    ruling("The Seneschal’s Styrix or Magaera may be upgraded to either Acastus Knight variant for 125 points.");
     F("Acastus Reliquae",450,"Seneschal",[mix(2,"Acastus Knight Porphyrion|Acastus Knight Mechanicus")]);
     rows("Avenger Strike Fighters:200:2 Avenger Strike Fighter|Ark Mechanicus Battleship:200");
     for (const f of forms()) {
@@ -905,6 +1041,7 @@
   }
   {
     start(19,2,"2+"); unique("Archmagos");
+    ruling("The 25-point surcharge checks every weapon system on each Titan, including fixed systems and selected defences. Apply it only once per formation.");
     const a=S("Taghmata Formations"),c=g("Commander",1,"Archmagos:75|Archmagos on Abeyant:100|Magos:50"),t=o("Triaros Armoured Conveyor",50,6),p=o("Tech Priest Auxilia",50,2);
     const robots=["Vultarax Stratos-Automata","Arlatax Battle-Automata","Domitar Battle-Automata","Thanatar-Calix Siege-Automata","Thanatar-Cavas Siege-Automata"].map((n,i)=>o(n,i<3?50:75,4));
     const u=[c,t,robots];
@@ -951,11 +1088,21 @@
         const total=f.cost+f.options.reduce((s,opt,j)=>s+Roster.optionCost(opt,e.counts[j],e,r),0);
         const loadouts=new Map();
         for(const [j,opt] of f.options.entries()){
-          if(!opt.equipment||opt.group==="Defence")continue;
+          if(!opt.equipment)continue;
           const titan=opt.group.startsWith("Titan")?opt.group:"Titan";
           if(!loadouts.has(titan))loadouts.set(titan,new Set());
           if(qty(e,opt.group)!==opt.groupMin)return total;
           if(e.counts[j])loadouts.get(titan).add(opt.name.split(" · ").at(-1));
+        }
+        // Every model in a Warhound Pack has separate mounts. Other Titans
+        // also count their fixed systems and selected non-mount options.
+        const single=loadouts.get("Titan");
+        if (single) {
+          const key=qty(e,"Warmaster Iconoclast Class Titan")?"Warmaster Iconoclast Class Titan":f.name+" Class Titan";
+          for (const [name] of cards.get(key).weapons) {
+            if (name && !/Weapon Mount|^0[-–]|^and$/i.test(name)) single.add(name.replace(/^\d+x /,""));
+          }
+          for (const opt of f.options) if ((opt.group==="Iconoclast"||opt.name==="Carapace Multilasers")&&qty(e,opt.name)) single.add(opt.name);
         }
         return total+([...loadouts.values()].some(set=>set.size===1)?25:0);
       };
@@ -1040,9 +1187,16 @@
     for (const f of forms()) kits(f,"Ark Mechanicus",[["Pinpoint Attack",[0]],["Orbital Bombardment",[1]]],true);
     air("Cataphractii Allies");
     for(const slug of ["adeptus-mechanicus-skitarii-legion","adeptus-mechanicus-titan-legion"])for(const s of ARMIES.get(slug).sections.slice(0,2))allied(slug,s,f=>f.name!=="Majoris",x=>/^(Magos|Legate)$/.test(x.name)||x.house);
+    section.note="≤ 1/3 · 0–1 Skitarii formation and 0–1 Collegia Titanica formation";
+    for (const [ally,label] of [["adeptus-mechanicus-skitarii-legion","Skitarii"],["adeptus-mechanicus-titan-legion","Collegia Titanica"]]) {
+      rules(r=>r.entries.filter(e=>e.form.ally===ally).length>1&&label+" · 0–1 allied formation");
+    }
+    ruling("Allies share one third of the army budget. Select up to one Skitarii formation and one Collegia Titanica formation. Skitarii Alphas are limited to ground units and may not join the Tetrarch.");
   }
   {
     start(21,5,"1+");unique("Grand Master");
+    ruling("Grand Master is limited to one per army. Paladin Escort requires a Grand Master and uses one upgrade slot. A Stormraven may carry one Grey Knight Terminator.");
+    amend("Stormraven Gunship",p=>({notes:notes(p,"Group ruling · May alternatively transport one Grey Knight Terminator.")}));
     const a=S("Grey Knight Core Formations","1+ Strike Squad");
     rules(r=>!selected(r,"Strike Squad").length&&"Strike Squad · ≥ 1");
     const lib=swap("Captain","Librarian",1,50),cmds=[lib,swap("Captain","Grand Master",1,75),o("Paladin Escort",50)];
@@ -1082,14 +1236,17 @@
           u.Rhino=qty(e,rhino.name)?rhinos(seats(e)-2*Math.max(0,qty(e,"Storm Raven")-qty(e,"Eternal Warriors"))):0;
         };
       }
-      if (has(f,"Storm Raven")&&f.name!=="Terminators") check(f,e=>{
-        const n=qty(e,"Storm Raven"),required=rhinos(seats(e))+qty(e,"Eternal Warriors");
+      if (f.name==="Terminators") alter(f,"Storm Raven",{max:6,note:"One Terminator or Dreadnought per Stormraven. Count remaining passengers after Land Raiders."});
+      if (has(f,"Storm Raven")) check(f,e=>{
+        const infantry=f.name==="Terminators"?Math.max(0,4-qty(e,"Land Raider")-qty(e,"Land Raider Redeemer")-2*qty(e,"Land Raider Crusader")):rhinos(seats(e));
+        const n=qty(e,"Storm Raven"),required=infantry+qty(e,"Eternal Warriors");
         return n&&n!==required&&"Storm Raven · "+required+" required for all passengers";
       });
     }
   }
   {
     start(22,4,"1+");unique("Living Saint","Emperor’s Champion");rules(r=>sum(r.entries,"Canoness")+sum(r.entries,"Marshall")>1&&"Supreme Commander · 0–1");
+    ruling("Living Saint requires a Canoness or Palatine in the same formation. No profile is provided for Redemptionist Squads in this list.");
     S("Legion of the Damned");F("Legion of the Damned",300,"4 Legion of the Damned",[o("Legion of the Damned",75,2)]);
     const a=S("Ecclesiarchy","1+ Mission");
     const sup=[g("Superior",1,"Canoness:100|Palatine:50"),o("Living Saint",75)];
@@ -1105,6 +1262,11 @@
     F("Predator Detachment",250,"",[mix(4,pred),hunter]);
     air("Black Templars Navy");rows("Black Templars Thunderhawk:250:Thunderhawk Gunship|Black Templars Stormtalon:200:2 Stormtalon Gunship");
     for (const f of forms()) {
+      if (has(f,"Living Saint")) {
+        alter(f,"Living Saint",{note:"Requires a Canoness or Palatine in this formation."});
+        check(f,e=>qty(e,"Living Saint")&&!qty(e,"Superior")&&"Living Saint requires a Canoness or Palatine in this formation.");
+      }
+      if (f.name==="Redemptionist") f.note="The source provides no separate profile for the ten Redemptionist Squads.";
       if (f.name==="Mission") {
         alter(f,"4 Rhino",{label:"4 Sororitas Rhino",delta:{"Sororitas Rhino":4}});
         alter(f,"Repressor",{max:4});
@@ -1122,6 +1284,7 @@
   const path=o("Pathfinders",100,1,"2 Pathfinder,Devilfish");
   {
     start(23,3,"2+");unique("Shas’O");
+    ruling("Use the initiative of the formation. Adding a R’Varna, Y’Vahra or Riptide to a 2+ formation does not change it to 1+.");
     const a=S("Ke’lshan Core Formations");
     const cmd=swap("Shas’el","Shas’O",1,75),mk=o("2 Marker Drone",50),x8=o("XV8",pair(50,75),2),x9=o("XV9",pair(50,75),2),x7=o("XV107 R’Varna",100),x09=o("XV109 Y’Vahra",100),x25=o("2 XV25",100);
     const ion=o("2 Ion Hammerhead",75),fusion=o("2 Fusion Hammerhead",100);
@@ -1165,6 +1328,7 @@
   }
   {
     start(24,3,"2+");unique("Xar’Shas’O","Ethereal");
+    ruling("The 75-point Hammerhead upgrade must be a matching pair of Ion, Plasma or Missile Hammerheads. The original complement may be mixed.");
     const a=S("Hunter Cadres"),head=n=>mix(n,"Ion Hammerhead|Plasma Hammerhead|Missile Hammerhead|Railgun Hammerhead|Fusion Hammerhead");
     const c=g("Command",1,"Xar’Shas’O:100|Command Node:25");
     const h=g("Hammerheads",1,"2 Ion Hammerhead:75|2 Plasma Hammerhead:75|2 Missile Hammerhead:75|+ Rail:50:1:Railgun Hammerhead|2 Railgun Hammerhead:100|+ Fusion:50:1:Fusion Hammerhead|2 Fusion Hammerhead:100|Rail & Fusion:100:1:Railgun Hammerhead,Fusion Hammerhead");
@@ -1227,7 +1391,8 @@
     air("Kroot Rare Units");rows("Ygothlac Forest Spitting Terror:350:2 Ygothlac Forest Spitting Terror|Troopship:175");
     const bodies=["Kroot Master Shaper","Kroot Carnivore","Kroot Hunter","Kroot Hound","Krootox Herd","Feral Kroot"];
     const cargo=e=>countOf(units(e),...bodies,"Kroot Vulture","Kroot Stalker","Kroot Tracker","Abomination","Great Knarloc","Great Knarloc Skyray","Ygothlac Forest Spitting Terror");
-    alter(f,"Drop Pods",{price:(q,e)=>25*q*cargo(e),note:"25 points per unit, including Master Shaper. Master Shaper eligibility needs agreement."});
+    alter(f,"Drop Pods",{price:(q,e)=>25*q*cargo(e),note:"25 points per unit, including the Master Shaper. Use one landing marker per formation."});
+    ruling("The Master Shaper may embark on a Troopship or use a Drop Pod. Pay 25 points for each unit in the Kindred, including the Master Shaper. Use one landing marker per formation. Feral Kroot are available as a separate Kindred of ten for 250 points only.");
     view(f,"Drop Pods",(e,n,u)=>[[countOf(u,...bodies)]]);
     f.options.push(o("Launch from Troopship",0,1,"Troopship launch",{conditional:true,limit:e=>qty(e,"Drop Pods")}));
     const aboard="Aboard Warsphere";
@@ -1240,10 +1405,12 @@
         "Kroot Warsphere · maximum 80 embarked units",
       r=>sum(selected(r,"Troopship"),aboard)>6&&"Kroot Warsphere · maximum 6 embarked Troopships",
       r=>launched(r).reduce((n,e)=>n+Math.ceil(cargo(e)/10),0)>selected(r,"Troopship").length&&"Troopship launch · 10 passengers per Troopship");
-    army.reminders=r=>sum(r.entries,"Drop Pods")?["Master Shaper is priced as a passenger but omitted from the passenger list. Confirm eligibility before play."]:[];
+    for (const name of ["Drop Pod","Kroot Troopship"]) amend(name,p=>({notes:notes(p,
+      "Group ruling · The Master Shaper is an eligible passenger and occupies one place.")}));
   }
   {
     start(27,"1 (3)","1+");
+    ruling("Tyranocytes are transports outside the Rare Cluster limits. A Subjugation Horde may take up to one Rare Cluster per Common Cluster, including zero.");
     army.strategy=r=>r.entries.some(e=>e.section.startsWith("Invasion"))?"1 (3)":1;unique("Dominatrix","Hive Mind Symbiote");
     const profiles=new Map(source.profiles.map(p=>[p.name,p]));
     const species=new Map(Object.entries(source.matches).map(([k,ids])=>[k,profiles.get(ids[0])]));
@@ -1405,7 +1572,8 @@
     const sp=o("Tomb Spyder",50,3),imm=o("2 Immortal",75),an=o("Annihilation Barge",50,3),sup=[over,o("Cryptek",50),w,t,o("C’tan Shard",125)];
     const nem=g("Nemesor",1,"Flayer King:75|Destroyer Overlord:75|Catacomb Overlord:75").map(x=>({...x,delta:{...x.delta,Lord:-1}}));
     unique("Overlord","C’tan Shard",...nem.map(x=>x.name));
-    if(m)rules(r=>sum(r.entries,"Nemesor")>Math.floor(r.budget/1500)&&"Nemesor · ≤ 1 per 1,500 points");
+    if(m)rules(r=>sum(r.entries,"Nemesor")>Math.floor(r.budget/1500)&&"Nemesor · ≤ 1 per full 1,500 points");
+    if(m)ruling("Take up to one Nemesor per full 1,500 points of the army budget, with at most one of each type.");
     const a=S("Phalanxes");
     const eques=()=>F("Eques Maniple",m?275:300,"",[mix(6,"Destroyer|Heavy Destroyer"),l,m?[w,nem]:[]]);
     const venator=()=>F("Venator Maniple",200,m?"6 Flayed One,Lord":"6 Flayed One",[w,m?nem:[]]);

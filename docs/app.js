@@ -297,7 +297,7 @@
           copies.length + ' × ' + point(entry.total) + '">' + num(entry.total * copies.length) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
           '" aria-label="' + esc(edit) + '" title="' + esc(edit) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
           esc(entry.id) + '" data-parent-option="' + (entry.parentOption ?? "") + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
-      }).join("");
+      }).join("") + (roster.pool ? '<p class="group-note">'+esc(roster.pool)+'</p>' : "");
     }
     const memo = $("reference-body");
     if (memo) {
@@ -331,7 +331,7 @@
     for (const [slug, info] of Object.entries(ARMY_INDEX).sort((a,b) => order(a[1]) - order(b[1]) ||
       (order(a[1]) ? a[1].title.localeCompare(b[1].title,"en") : 0))) {
       const category = order(info);
-      if (!searchable(info.title+" "+categories[category]+" "+(info.aliases || "")).includes(query)) continue;
+      if (!searchable(info.title+" "+categories[category]+" "+(info.aliases || "")+" "+(info.menuEdition || "")).includes(query)) continue;
       if (active !== category) {
         html.push('<h3 class="category-heading category-'+category+'">' + esc(categories[category]) + '</h3>');
         active = category;
@@ -341,7 +341,7 @@
       if (group !== last && group !== categories[category]) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
-        esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><span>' + esc(name) +
+        esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><span>' + esc([name,info.menuEdition].filter(Boolean).join(" · ")) +
         '</span>' + armyPreview(slug) + '</button>');
     }
     $("army-options").innerHTML = html.join("") || '<p class="subtle">' + t("Армия не найдена.") + '</p>';

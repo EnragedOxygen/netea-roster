@@ -140,6 +140,7 @@ const Roster = (() => {
     // List validation and serialization use the purchases. The roster and reports use activations.
     roster.activations = roster.entries.flatMap(e=>e.form.activations?.(e) ?? [e]);
     roster.reminders = army.reminders?.(roster) ?? [];
+    roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
       const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description]);
       if (!groups.has(key)) groups.set(key, []);
@@ -181,6 +182,7 @@ const Roster = (() => {
       lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
       lines.push("");
     }
+    if (roster.pool) lines.push(roster.pool, "");
     const warnings = problems(roster);
     if (warnings.length) lines.push(t("Замечания к ростеру"), ...warnings, "");
     lines.push((info.stage || (info.house ? info.title : "NetEA Tournament Pack")) + " · " + info.date, info.url);

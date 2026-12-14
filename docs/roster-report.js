@@ -143,6 +143,7 @@ const RosterReport = (() => {
         blocks.push({kind:"formation",children});
       }
     }
+    if (roster.pool) line("p",roster.pool);
     if (prefs.profiles === "summary" && (data.units.length || data.optional.length)) {
       line("h2",t("Профили юнитов"));
       profiles(data);
