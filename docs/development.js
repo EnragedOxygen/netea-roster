@@ -59,14 +59,33 @@
     const sourceForArmy=source;
     const cards=new Map(profiles.map(p=>[p.name,p]));
     const resolve=e=>{
-      const names=units(e), selected=new Set();
-      for (const [name,n] of Object.entries(names)) {
-        if (n<=0) continue;
-        for (const key of sourceForArmy.matches[name]||[]) {
-          const card=typeof key==="number"?REFERENCE_DATA.profiles[key]:cards.get(key);
-          if (card) selected.add(card);
+      const raw=units(e), names={}, selected=new Set();
+      for (const [key,count] of Object.entries(raw)) {
+        if (count<=0) continue;
+        const variants=e.form.views?.[key]?.(e,count,raw) || [[count]];
+        for (const [n,label,modify,alias=key] of variants) {
+          if (!(n>0)) continue;
+          const name=label ? alias+" ("+label+")" : alias;
+          names[name]=(names[name]||0)+n;
+          for (const id of sourceForArmy.matches[alias]||[]) {
+            const card=typeof id==="number"?REFERENCE_DATA.profiles[id]:cards.get(id);
+            if (!card) continue;
+            if (!modify && !label) selected.add(card);
+            else {
+              const profile={...card,name:card.name+(label?" · "+label:""),...modify?.(card)};
+              profile.variantKey=JSON.stringify([profile.name,profile.weapons,profile.notes,profile.ff,profile.armour,profile.speed]);
+              selected.add(profile);
+            }
+          }
         }
       }
+
+
+
+
+
+
+
       return {initiative:typeof e.form.initiative==="function"?e.form.initiative(e):e.form.initiative,
         units:[],profiles:[...selected],parts:names};
     };
@@ -106,6 +125,60 @@
     };
     return f;
   }
+
+  // A configuration belongs to a model (or explicitly to the whole formation).
+  // Keep the underlying unit keys intact for validation, capacities and prices.
+  const forms=()=>army.sections.flatMap(s=>s.forms);
+  const has=(f,key)=>f.options.some(x=>x.name===key);
+  const possible=(f,key)=>f.base?.[key]>0 || f.options.some(x=>x.delta?.[key]>0);
+  const numberOf=(e,key)=>Math.max(0,units(e)[key]||0);
+  const beforeAdjust=(f,e,key)=>(f.base[key]||0)+f.options.reduce((n,x,j)=>n+(x.delta[key]||0)*e.counts[j],0);
+  const countOf=(u,...keys)=>keys.reduce((total,k)=>total+(u[k]||0),0);
+  const view=(f,key,fn)=>{ (f.views??={})[key]=fn; };
+  const notes=(p,s)=>[...(p.notes||[]),"<p>"+s+"</p>"];
+  const alter=(f,key,values)=>{ f.options=f.options.map(x=>x.name===key?{...x,...values}:x); };
+  const enough=(total,needed,seats=1)=>total===Math.ceil(needed/seats);
+  const rhinos=seats=>Math.max(0,Math.ceil(seats/2));
+  function pick(f,group,choices,required,single=false) {
+    const list=choices.map(([label,price=0])=>o(group+" · "+label,price,1,"",{
+      group:group+" · selection",groupMin:required,groupMax:single?1:required,limit:required,conditional:true,
+      configuration:true,mountChoice:single,label:single?label:group+' · '+label
+    }));
+    f.options.push(...list);
+    return e=>list.map(x=>qty(e,x.name));
+  }
+  function fitted(p,indices,extra={}) {
+    const weapons=indices.map(i=>p.weapons[i]).filter(Boolean).map(([name,...rest])=>
+      [name.replace(/^0[-–]1×\s*/,"").replace(/\s+OR$/i,"").replace(/^(?:0[-–][12]|1[-–]2)\s+/,"").replace(/^OR\s+/i,"").replace(/^0[-–]1x\s*/,"").replace(/^0[-–]2x\s*/,"2x "),...rest]);
+    return {weapons,...extra};
+  }
+  function kits(f,key,choices,whole=false) {
+    if (!possible(f,key)) return;
+    const required=e=>whole?+!!numberOf(e,key):numberOf(e,key);
+    const chosen=pick(f,key,choices.map(([label,,,price])=>[label,price]),required,whole);
+    view(f,key,(e,n)=>{
+      const counts=chosen(e), result=[];
+      choices.forEach(([label,indices,extra],i)=>{
+        if (!counts[i]) return;
+        const q=whole?n:Math.min(counts[i],n);
+        result.push([q,label,p=>fitted(p,indices,typeof extra==="function"?extra(p):extra)]);
+        n-=q;
+      });
+      if (n>0) result.push([n]);
+      return result;
+    });
+  }
+  const pairs=(options,repeat=true)=>options.flatMap(([label,rows],i)=>options.slice(i+(repeat?0:1)).map(([other,more])=>
+    [label+" + "+other,[...rows,...more]]));
+  function podCheck(f,carrier,allowed) {
+    check(f,(e,r)=>{
+      const u=units(e);
+      if (!(u["Drop Pod"]>0)) return "";
+      const bad=Object.keys(u).filter(k=>u[k]>0 && k!=="Drop Pod" && !allowed.includes(k));
+      if (bad.length) return "Drop Pod · ineligible passengers · "+bad.join(", ");
+      return !selected(r,carrier).length && "Drop Pod · "+carrier+" required";
+    });
+  }
   const cmd=g("Character",1,"Chaplain:50|Captain:50|Librarian:50|Supreme Commander:100");
   const hunter=o("Hunter",75), vin=o("Vindicator",pair(50,75),2);
   const pred="Predator Annihilator|Predator Destructor";
@@ -134,6 +207,20 @@
     F("Land Speeder",200,"5 Land Speeder",[cmd,speeders(10)]);
     rows("Storm Raven:300:4 Storm Raven|Landing Craft:350"); ship();
     air(); rows("Storm Talon:200:2 Storm Talon|Thunderhawk Gunship:200");
+    for (const f of forms()) {
+      if (f.name==="Death Company") {
+        alter(f,"Jump Packs",{group:"Deployment"});
+        f.options.push(o("No transport",0,1,"-2 Rhino",{group:"Deployment"}));
+        f.adjust=(u,e)=>{ u.Rhino=qty(e,"Jump Packs")||qty(e,"No transport")?0:2; };
+      }
+      if (has(f,"Rhinos")) {
+        f.adjust=(u,e)=>{ u.Rhino=qty(e,"Rhinos")?rhinos(countOf(u,"Tactical","Devastator","Scout")-
+          countOf(u,"Razorback")-2*countOf(u,"Storm Raven","Land Raider","Land Raider Redeemer")):0; };
+        podCheck(f,"Spacecraft",["Tactical","Devastator","Chaplain","Librarian","Captain","Supreme Commander","Furioso Dreadnought","Furioso Dreadnought (Frag Cannon)"]);
+      }
+      kits(f,"Razorback",[["Twin Heavy Bolter",[0]],["Twin Lascannon",[1]]]);
+      kits(f,"Infernus Predator",[["Magna Melta",[0,1,4],{ff:"4+"}],["Flamestorm Cannon",[2,3,4],{ff:"3+"}]],true);
+    }
   }
   {
     start(1,5,"1+");
@@ -153,6 +240,8 @@
     F("Whirlwind",300,"4 Whirlwind",[c,h]);
     for (const f of section.forms) check(f,e=>qty(e,"Damocles Rhino")&&!qty(e,"Captain")&&!qty(e,"Supreme Commander")?"Damocles Rhino requires a Captain or Supreme Commander.":qty(e,"Support Weapons")===1?"Support Weapons · 2 required":"");
     air("Allies",4); rows("Thunderhawk Gunship:225|Thunderhawk Interdictor:250|Thunderhawk Bomber:250|Warlord Titan:825|Reaver Titan:650|Warhound Pack:500:2 Warhound Titan");
+    for (const f of forms()) if (has(f,"Drop Pods"))
+      check(f,e=>qty(e,"Drop Pods") && "Drop Pods · no spacecraft in this list. Scenario support required. Only eligible infantry and Dreadnoughts may deploy this way.");
   }
   {
     start(2,5,"1+"); unique("Praetor");
@@ -176,6 +265,30 @@
     rows("Land Speeder:200:5 Legion Land Speeder|Outrider:225:5 Outrider Bike",[c]); F("Recon",200,"4 Recon",[c,rhino(2)]);ship();
     air("Lords of War, Aircraft and Allies");
     rows("Cerberus:375:3 Cerberus|Typhon:375:3 Typhon|Falchion:375|Fellblade:325|Glaive:300|Xiphon Interceptors:250:2 Xiphon Interceptor|Fire Raptor Gunships:300:2 Fire Raptor|Storm Eagle Gunships:200:2 Storm Eagle|Stormbird:400|Thunderhawk Gunship:225|Thunderhawk Transporters:275:2 Thunderhawk Transporter|Warhound Pack:500:2 Warhound Titan|Reaver Titan:650|Warlord Titan:850");
+    for (const f of forms()) {
+      for (const x of c) alter(f,x.name,{note:"Attach to a unit from the original detachment only, before upgrades."});
+      if (has(f,"Rhinos")) {
+        alter(f,"No transport",{label:"Forfeit free transport",note:"Support Battery costs 50 instead of 75 when transport is forfeited."});
+        f.options.push(o("Deploy on foot",0,1,"",{group:"Transport"}));
+        f.adjust=(u,e)=>{ u.Rhino=qty(e,"Rhinos")?rhinos(countOf(u,"Tactical","Heavy Support","Recon","Rapier","Thudd Gun","Tactical Support")
+          -2*countOf(u,"Land Raider")-5*countOf(u,"Spartan")-8*countOf(u,"Mastodon")):0; };
+      }
+      if (!has(f,"Spartan")) continue;
+      check(f,e=>{
+        const u=units(e), term=u.Terminator||0, inf=countOf(u,"Breacher","Heavy Support","Tactical","Rapier","Thudd Gun","Tactical Support");
+        const vehicles=ht.filter(x=>qty(e,x.name));
+        if (vehicles.length>1) return "Heavy Transport · choose one type";
+        if (qty(e,"Assault Ram") && (2*u["Caestus Assault Ram"]<term+inf || vehicles.length || qty(e,"Dreadnoughts") || qty(e,"Hunter") || qty(e,"Tank Support")))
+          return "Caestus Assault Ram · two Breachers or two Terminators per transport, entire formation required";
+        if (!vehicles.length) return "";
+        const key=vehicles[0].name, dreads=qty(e,"Dreadnoughts");
+        const need=key==="Spartan"?Math.ceil(term/3)+Math.ceil(inf/5):key==="Mastodon"?
+          Math.ceil((term*2+inf+2*countOf(u,"Contemptor Dreadnought"))/8):term+Math.ceil(inf/2);
+        if (dreads>(key==="Mastodon"?countOf(u,"Contemptor Dreadnought"):0) || qty(e,"Hunter") || qty(e,"Tank Support") || qty(e,"Drop Pods"))
+          return "Heavy Transport · all passengers must be eligible";
+        return u[key]!==need && key+" · "+need+" required";
+      });
+    }
   }
   {
     start(3,5,"1+"); unique("Venerable Supreme Commander");
@@ -201,6 +314,33 @@
       const spec=name+" Titan";
       F(name+(n>1?" Pack":" Titan"),cost,n+" "+spec,[replaces(spec,n,(name==="Warlord"?"":"Fire Support:0:"+n+":"+spec+" (Fire Support)|")+variant.split(":")[0]+":"+(variant.split(":")[1]||0)+":"+n+":"+spec+" ("+variant.split(":")[0]+")")]);
     }
+    for (const f of forms()) {
+      if (has(f,"Razorback")) {
+        alter(f,"Razorback",{limit:e=>Math.max(0,4-(f.base.Razorback||0)-2*qty(e,"Land Raider"))});
+        f.adjust=u=>{
+          const walkers=Object.keys(u).filter(k=>k.endsWith("Dreadnought")).reduce((n,k)=>n+u[k],0);
+          const spare=Math.max(0,countOf(u,"Land Raider Anvilarum")-walkers);
+          u.Rhino=rhinos(4-countOf(u,"Razorback")-2*(spare+countOf(u,"Land Raider")));
+        };
+        check(f,e=>{
+          const u=units(e), walkers=Object.keys(u).filter(k=>k.endsWith("Dreadnought")).reduce((n,k)=>n+u[k],0);
+          return qty(e,"Land Raider Anvilarum")>walkers+rhinos(4-countOf(u,"Razorback")-2*countOf(u,"Land Raider")) && "Land Raider Anvilarum · excess transports";
+        });
+      }
+      if (has(f,"Veterans")) {
+        for (const key of ["Tactical","Devastator"]) view(f,key,(e,n)=>qty(e,"Veterans")?
+          [[n,"Veterans",p=>({armour:"3+",notes:notes(p,"Bionics")})]]:null);
+        view(f,"Veterans",()=>[]);
+      }
+      if (has(f,"Dozer Blades")) {
+        alter(f,"Dozer Blades",{delta:{},limit:e=>qty(e,"Vindicator")===2?numberOf(e,"Rhino"):0});
+        view(f,"Rhino",(e,n)=>[[n-qty(e,"Dozer Blades")],[qty(e,"Dozer Blades"),"Dozer Blades",p=>({speed:"25cm",notes:notes(p,"Walker")})]]);
+      }
+      kits(f,"Hellfire Dreadnought",[["Missile Launcher",[0,3]],["Heavy Graviton Gun",[2,3]]]);
+      kits(f,"Predator Destructor",[["Autocannon",[0,3]],["Graviton Cannon",[2,3]]]);
+      kits(f,"Razorback",[["Twin Lascannon",[0]],["Heavy Graviton Gun",[2]],["Twin Heavy Bolter",[4],{ff:"4+"}]]);
+      check(f,e=>!qty(e,"Tech Marine")&&f.options.some((x,i)=>e.counts[i]&&x.configuration&&/Graviton/.test(x.name))&&"Graviton · Tech Marine required in this detachment");
+    }
   }
   {
     start(4,5,"1+");one("Emperor's Champion"); unique("Marshall");
@@ -218,6 +358,13 @@
     air("Crusade Fleet Support");ship("Crusade Spacecraft");
     rows("Landing Craft:375|Stormtalon:200:2 Stormtalon|Close Air Support:250:Thunderhawk Interdictor|Saturation Bomber:250:Thunderhawk Bomber");
     F("Thunderhawk Transporter",250,"2 Thunderhawk Transporter",[o("Thunderhawk Transporter",100)]);
+    for (const f of forms()) if (has(f,"Razorback")) {
+      alter(f,"2 Neophyte",{delta:{Neophyte:2}});
+      const remaining=e=>6+2*qty(e,"2 Neophyte")-2*qty(e,"Land Raider")-3*qty(e,"Land Raider Crusader");
+      alter(f,"Razorback",{limit:e=>Math.max(0,remaining(e))});
+      f.adjust=(u,e)=>{ u.Rhino=qty(e,"Rhinos")?rhinos(remaining(e)-qty(e,"Razorback")):0; };
+      podCheck(f,"Crusade Spacecraft",["Tactical","Sword Brethren","Neophyte","Dreadnought","Emperor's Champion","Castellan","Chaplain","Marshall"]);
+    }
   }
   {
     start(5,5,"1+");unique("Thousand Sons Praetor","Sekhmet Terminator Cabal");
@@ -250,10 +397,54 @@
     const ac=S("Aircraft");rows("Xiphon Interceptor Squadron:250:2 Legion Xiphon Interceptor|Thunderhawk Gunship:225:Legion Thunderhawk Gunship");
     cap(3,b,ac,S("Collegia Titanica Battlegroups"));rows("Reaver:625:Reaver Titan|Warlord:825:Warlord Titan",[],"2+");
     rules(r=>selected(r,b).length>Math.floor(r.budget/1000)&&"Lords of War · 0–1 per full 1,000 points");
+    for (const f of forms()) {
+      if (has(f,"Rhinos")) f.adjust=(u,e)=>{
+        u.Rhino=qty(e,"Rhinos")?rhinos((f.name==="Legion Tactical Squads"?8:4)-2*qty(e,l.name)-4*(qty(e,sp.name)+qty(e,eagle.name))):0;
+      };
+      kits(f,"Legion Javelin",[["2 Cyclone Missile Launchers",[0,2]],["Twin Lascannon",[1,2]]]);
+      const arms=[["Gatling Blaster",[1]],["Turbo-Laser Destructor",[2]],["Close Combat Weapon",[3]]];
+      kits(f,"Reaver Titan",pairs(arms,false).map(([label,ids])=>[label,[0,...ids]]),true);
+      kits(f,"Warlord Titan",pairs([["Volcano Cannon",[0]],["Gatling Blaster",[2]],["Close Combat Weapon",[4]]],false)
+        .flatMap(([label,ids])=>[[label+" + 2 Apocalypse Missile Launchers",[...ids,1]],[label+" + 2 Turbo-Laser Destructors",[...ids,3]]]),true);
+      const sat="Osiraean Saturnine Terminator Squad";
+      kits(f,sat,[["2 Plasma Bombards",[1,2]],["2 Twin Heavy Disintegrators",[4,5]],
+        ["Plasma Bombard + Twin Heavy Disintegrator",[0,2,3,5]],["Plasma Bombard + Disruption Fists",[0,2,6,7],{cc:"3+",ff:"3+"}],
+        ["Twin Heavy Disintegrator + Disruption Fists",[3,5,6,7],{cc:"3+",ff:"3+"}]]);
+      if (possible(f,sat)) {
+        const original=f.views[sat];
+        view(f,sat,(e,n)=>original(e,n).map(([q,label,modify])=>[q,label,modify && (p=>{
+          const result=modify(p);
+          result.weapons=result.weapons.map(([name,...rest])=>[name==="(or)"?label:name.replace(/^2x /,""),...rest]);
+          return result;
+        })]));
+      }
+      if (!has(f,"Numerologist Forge Lord")) continue;
+      const hosts=Object.keys(source.matches).filter(k=>possible(f,k)&&/Squad$|Terminator Cabal$/.test(k));
+      const available=f.options.filter(x=>x.configuration);
+      const target=possible(f,sat)?pick(f,"Forge Lord host",available.map(x=>[x.label]),e=>qty(e,"Numerologist Forge Lord"),true):null;
+      if (target) available.forEach((opt,i)=>{
+        f.options[f.options.length-available.length+i].limit=e=>qty(e,"Numerologist Forge Lord")&&qty(e,opt.name)?1:0;
+      });
+      for (const key of hosts) {
+        const previous=f.views?.[key];
+        view(f,key,(e,n)=>{
+          const rows=previous?previous(e,n):[[n]];
+          const school=arc.find(x=>qty(e,x.name))?.name;
+          if (!qty(e,"Numerologist Forge Lord")) return rows;
+          const chosen=target?available[target(e).indexOf(1)]?.label:null;
+          return rows.flatMap(([count,label,mod])=>{
+            if (target && (!chosen||chosen!==sat+" · "+label)) return [[count,label,mod]];
+            return [[count-1,school?"Cult Arcana ("+school+")":label,school?p=>({notes:notes(p,"Cult Arcana ("+school+")")}):mod],[1,[label,"Forge Lord · Cult Arcana (Numerology)"].filter(Boolean).join(" · "),p=>({
+              ...mod?.(p),notes:notes({...p,notes:p.notes.map(t=>t.replace(/Cult Arcana \([^)]+\)\.?/g,""))},"Cult Arcana (Numerology)")})]];
+          });
+        });
+      }
+      if (target) check(f,e=>target(e).some((q,i)=>q&&!qty(e,available[i].name))&&"Forge Lord · choose a Saturnine configuration present in this formation");
+    }
   }
   const navy=()=>rows("Marauder Squadron:250:2 Marauder Bomber|Thunderbolt Squadron:150:2 Thunderbolt Fighter");
   const comm=o("Commissar");
-  const upgrades=(fs,n)=>fs.forEach(f=>check(f,e=>new Set(f.options.filter((x,i)=>x.name!=="Commissar"&&e.counts[i]).map(x=>x.group||x.name)).size>n&&"Upgrades · ≤ "+n));
+  const upgrades=(fs,n)=>fs.forEach(f=>check(f,e=>new Set(f.options.filter((x,i)=>!x.configuration&&x.name!=="Commissar"&&e.counts[i]).map(x=>x.upgrade||x.group||x.name)).size>n&&"Upgrades · ≤ "+n));
   const guard=(lost=0)=>rules(r=>sum(r.entries,"Commissar")>Math.ceil(r.budget/500)-lost&&"Commissar · ≤ "+(Math.ceil(r.budget/500)-lost));
   {
     start(6,2,"2+"); guard();
@@ -288,6 +479,11 @@
     rows("Vulture Punishers:300:6 Vulture Punisher|Vultures:300:4 Vulture",[comm,v,tor]);
     F("Airborne Ogryn Company",275,"4 Ogryn,Bone’ead,4 Valkyrie",[comm,og,v]);
     for (const sect of army.sections) for (const f of sect.forms) check(f,e=>qty(e,"Sentinels")===1&&"Sentinels · 2 required");
+    for (const f of forms()) if (has(f,"Sky Talon")) {
+      const need=e=>countOf(units(e),...s.split("|"))/2;
+      alter(f,"Sky Talon",{limit:e=>Math.floor(need(e))});
+      check(f,e=>qty(e,"Sky Talon")&&qty(e,"Sky Talon")!==need(e)&&"Sky Talon · one per two Sentinels");
+    }
     air("Imperial Ally Formations");rows("Lightning Squadron:150:2 Lightning Strike Fighter|Marauder Squadron:250:2 Marauder Bomber");
     F("Thunderbolt Squadron",150,"2 Thunderbolt Fighter",[o("Thunderbolt Fighter",75)]);
     F("Orbital Support",150,"Lunar Class Cruiser",[swap("Lunar Class Cruiser","Emperor Class Battleship",1,50)],1);
@@ -302,15 +498,30 @@
     F("Lancer Battalion",300,"Lancer Commander,8 Lancer",[comm,o("4 Lancer",75)],2);
     F("Super Heavy Tank Battalion",500,"",[mix(3,"Baneblade|Shadowsword|Stormhammer|Stormsword"),dr,comm]);
     ratio(2,a,S("Independent Companies","≤ 2 per Mounted Battalion"));
-    rows("Recon Company:150:6 Lancer,Scout|Tachanka Company:125:6 Tachanka|Tank Company:300:6 Ragnarok|Assault Gun Battery:400:6 Volos",[comm]);
+    rows("Recon Company:150:6 Lancer|Tachanka Company:125:6 Tachanka|Tank Company:300:6 Ragnarok|Assault Gun Battery:400:6 Volos",[comm]);
     F("Regimental Artillery Battery",150,"3 Horse Limber,3 Heavy AA Gun",[comm,o("Howitzers",0,1,"-3 Heavy AA Gun,3 Howitzer")]);
     F("Heavy Tank Company",200,"Baneblade",[comm,swap("Baneblade","Shadowsword")]);
     air("Imperial Navy & Titan Legions");navy();rows("Warhound Pack:500:2 Warhound Titan|Warlord Titan:825");
+    const priority=e=>["Dragoon Battalion","Lancer Battalion"].includes(e.name);
+    rules(r=>r.entries.some(e=>priority(e)&&!qty(e,"Commissar")) && r.entries.some(e=>!priority(e)&&qty(e,"Commissar")) &&
+      "Mounted Commissars · assign to Dragoon and Lancer Battalions first");
+    army.reminders=r=>{
+      const n=Math.floor(r.budget/500)-sum(r.entries,"Commissar");
+      return n>0?["Unassigned Mounted Commissars · "+n]:[];
+    };
+    for (const f of forms()) {
+      if (f.name==="Recon Company") view(f,"Lancer",(e,n)=>[[n,"Scout",p=>({notes:notes(p,"Scout")})]]);
+      kits(f,"Tachanka",[["Autocannon",[0,1]],["Swivel-mount Twin Stubbers",[0,2]]]);
+      if (army.sections[0].forms.includes(f)) { f.base["Battle Honours · Leader"]=1; f.units=Roster.counted(f.base); }
+    }
   }
   const aspects="Dire Avengers|Striking Scorpions|Howling Banshees|Fire Dragons|Warp Spiders|Dark Reapers|Swooping Hawks|Shining Spears";
   const gate=(max=1,spirit=false)=>F("Wraithgate",50,"Wraithgate",spirit?[swap("Wraithgate","Spiritgate",1,50)]:[],max,"—");
   const bones=o("Bonesinger",50);
-  const eldarShip=()=>F("Spacecraft",150,"Wraithship",[swap("Wraithship","Dragonship",1,150)],1);
+  function eldarShip() {
+    const f=F("Spacecraft",150,"Wraithship",[swap("Wraithship","Dragonship",1,150)],1);
+    for (const key of ["Wraithship","Dragonship"]) kits(f,key,[["Orbital Bombardment",[0]],["Pin-Point Attack",[1]]],true);
+  }
   const waves=n=>[o("Wave Serpent",50,Math.ceil(n/2)),o("Falcon",50,n)];
   const walkers=()=>F("War Walkers",150,"4 War Walker",[o("War Walker",25,2)]);
   for (const y of [false,true]) {
@@ -319,6 +530,7 @@
     const a=S("Warhosts");
     const engines=()=>F(y?"Engine of Vaul Warhost":"Engines of Vaul",250,"",[mix(1,"Cobra|Scorpion|Storm Serpent"),g("Additional engines",2,"Cobra|Scorpion|Storm Serpent").map(x=>({...x,name:"+ "+x.name,cost:y?200:250})),y?[bones,o("Farseer",25)]:[]]);
     const titans=()=>{F("Phantom",750,"Phantom Titan",y?[bones]:[],undefined,"1+");F("Warlock",850,"Warlock Titan",y?[bones]:[],1,"1+");};
+
     if (y) {engines();titans();}
     else check(F("Black Guardian Warhost",175,"2 Farseer,6 Guardian",[o("2 Guardian",25,2),swap("Guardian","Heavy Weapon Platform",4),o("Jetbike",0,2,"-2 Guardian,Jetbike",{group:"Jetbikes",groupMax:2}),o("Vyper",0,2,"-2 Guardian,Vyper",{group:"Jetbikes",groupMax:2}),o("Wraithguard",50,3),o("3 Wraithlord",175),waves(10),o("3 Support Weapon Platform",50),swap("Farseer","Seer Council",1,100)],undefined,e=>qty(e,"Seer Council")?"1+":"2+"),e=>qty(e,"Wraithguard")===1?"Wraithguard · 2–3":qty(e,"Heavy Weapon Platform")>3&&qty(e,"2 Guardian")!==2?"4 Heavy Weapon Platforms require 4 additional Guardians.":"");
     ratio(2,a,S("Troupes","≤ 2 per Warhost"));
@@ -343,10 +555,29 @@
       titans();F("Phoenix",325,"3 Phoenix Bomber"); F("Revenant",350,"Revenant Titan",[],undefined,"1+");
       rules(r=>selected(r,"Revenant").length===1&&!selected(r,"Revenants").length&&"Revenant requires another Revenant or Revenants formation.");
     }
+    for (const f of forms()) {
+      const pulsars=n=>p=>({weapons:fitted(p,n===2?[0,4]:[0,1,2,3,4]).weapons.map(([name,...rest])=>[name.replace("1–2×",n+"×"),...rest])});
+      kits(f,"Phantom Titan",[["2 Titan Pulsars",[0,4],pulsars(2)],["Titan Pulsar + Titan Power Fist",[0,1,2,3,4],pulsars(1)]],true);
+      kits(f,"Warlock Titan",[["Psychic Lance + Titan Pulsar",[0,1,2,6]],["Psychic Lance + Titan Power Fist",[0,1,3,4,5,6]]],true);
+      if (f.name==="Black Guardian Warhost") check(f,e=>{
+        const u=units(e), waves=u["Wave Serpent"]||0, falcons=u.Falcon||0, wg=u.Wraithguard||0;
+        if (!(waves+falcons)) return "";
+        if (u.Wraithlord||u["Support Weapon Platform"]) return "Black Guardian · Wraithlords and Support Weapon Platforms cannot join this transport option";
+        return (waves<wg || waves!==wg+rhinos(countOf(u,"Farseer","Guardian","Heavy Weapon Platform","Seer Council")-falcons) ||
+          falcons>countOf(u,"Farseer","Guardian","Heavy Weapon Platform","Seer Council")) && "Black Guardian · transport the entire formation. Each Wraithguard requires a Wave Serpent.";
+      });
+      if (y&&f.name==="Aspect Warrior Troupe") check(f,(e,r)=>!qty(e,"Wave Serpent")&&!qty(e,"Falcon") &&
+        n>qty(e,"Shining Spears")+qty(e,"Warp Spiders")+qty(e,"Swooping Hawks") &&
+        !r.entries.some(x=>x.name==="Vampire"||x.name==="Wraithgate"||numberOf(x,"Storm Serpent")) &&
+        "Aspect Warriors · transport, Vampire Raider or Webway Portal required");
+    }
   }
   {
     start(10,"4 / 5","1+");
-    army.strategy=r=>sum(r.entries,"Great Harlequin")?5:4; unique("Great Harlequin","Solitaire");
+    const grand=r=>r.entries.filter(e=>!e.form.ally&&e.section!=="Individuals").length>r.entries.filter(e=>e.form.ally).length;
+    army.strategy=r=>grand(r)?(sum(r.entries,"Great Harlequin")?5:4):
+      REFERENCE_DATA.armies[r.entries.find(e=>e.form.ally)?.form.ally]?.strategy??4;
+    unique("Great Harlequin","Solitaire");
     S("Individuals");
     F("Laughing God",0,"Cegorach",[],1,"—");
     gate().costFn=(e,r)=>sum(r.entries,"Great Harlequin")?0:50;
@@ -372,6 +603,24 @@
     }
     rules(r=>new Set(r.entries.map(e=>e.form.ally).filter(Boolean)).size>1&&"Choose either Biel-Tan or Dark Eldar.",
       r=>sum(r.entries,"Great Harlequin")&&r.entries.filter(e=>e.form.ally).length>=r.entries.filter(e=>!e.form.ally&&e.section!=="Individuals").length&&"Great Harlequin requires more Harlequin formations than allies.");
+    for (const f of forms()) {
+      if (f.ally) {
+        if (f.name==="Tormentor") {
+          f.hidden=true;
+          rules(r=>r.entries.some(e=>e.form===f)&&"Harlequins · allied Titans are not permitted");
+        }
+        continue;
+      }
+      if (!has(f,"Harlequin Venom")) continue;
+      check(f,(e,r)=>{
+        const u=units(e), craft=2*qty(e,"Wave Serpent")+qty(e,"Falcon"), dark=2*qty(e,"Raider")+4*qty(e,"Barge of Pleasure"), venom=qty(e,"Harlequin Venom");
+        if (!craft&&!dark&&!venom) return "";
+        if ([craft,dark,venom].filter(Boolean).length>1 || r.entries.some(x=>x.form.ally===(craft?"dark-eldar":dark?"eldar-biel-tan":"none")))
+          return "Transport · choose only Venoms, Biel-Tan or Dark Eldar. Match allied vehicles to the allied list.";
+        return craft+dark+venom!==countOf(u,"Player","Mime","Death Jester","Solitaire") && "Transport · exactly one place per infantry unit";
+      });
+    }
+    rules(r=>sum(r.entries,"Great Harlequin")+sum(r.entries,"Archon")+sum(r.entries,"Autarch")>1&&"Only one Supreme Commander across both contingents");
   }
   {
     start(11,4,"2+");unique("Bonesinger");
@@ -476,6 +725,49 @@
       const p=name==="Bloodthirster"?50:15;
       F(name,p,name,[o(name,p,299)],1,"—");
     }
+    for (const f of forms()) {
+      for (const key of ["World Eaters Bike","World Eaters Terminator","No Rhinos"]) alter(f,key,{configuration:true});
+      if (has(f,"Daemon Prince")) {
+        f.options.push(o("Wings",0,1,"",{configuration:true,conditional:true,limit:e=>qty(e,"Daemon Prince")}));
+        view(f,"Daemon Prince",(e,n)=>qty(e,"Wings")?
+          [[n,"Wings",p=>({speed:"30cm",armour:"4+",notes:notes(p,"Jump Packs")})]]:[[n,"On foot",()=>({speed:"15cm",armour:"3+"})]]);
+      }
+      if (has(f,"Favoured of Khorne")) check(f,e=>qty(e,"Favoured of Khorne")&&!countOf(units(e),"Daemon Prince","Skull Lord")&&
+        "Favoured of Khorne · Skull Lord or Daemon Prince required");
+      kits(f,"Khorne Assault Engine",[["Cannons",[0,2]],["Guns",[1,2]]]);
+      if (!has(f,"Dreadclaws")) continue;
+      const passengers=u=>countOf(u,"World Eaters Legionaire","Khorne Berzerker","World Eaters Chosen","World Eaters Dreadnought");
+      const hosts=["World Eaters Legionaire","Khorne Berzerker","World Eaters Dreadnought","Defiler","World Eaters Predator"];
+      if (f.name===core) {
+        alter(f,"Daemon Prince",{delta:{"Skull Lord":-1,"Daemon Prince":1}});
+        const choice=pick(f,"Skull Lord host",hosts.map(k=>[k]),e=>qty(e,"Daemon Prince"),true);
+        hosts.forEach((key,i)=>{
+          const x=f.options[f.options.length-hosts.length+i];
+          x.limit=e=>qty(e,"Daemon Prince")&&beforeAdjust(f,e,key)>0?1:0;
+        });
+        f.adjust=(u,e)=>{
+          const index=choice(e).indexOf(1);
+          // Historical saves implicitly replaced a Legionaire.
+          if (u["Daemon Prince"]) {
+            const key=hosts[Math.max(0,index)];
+            u[key]=(u[key]||0)-1;
+          }
+        };
+      }
+      alter(f,"Dreadclaws",{delta:{Dreadclaws:1},price:(q,e)=>q*5*passengers(units(e)),note:"5 points per transported unit"});
+      const original=f.adjust;
+      f.adjust=(u,e)=>{
+        original?.(u,e);
+        if (qty(e,"Dreadclaws")||qty(e,"No Rhinos")) u.Rhino=0;
+        else u.Rhino=Math.max(0,rhinos(countOf(u,"World Eaters Legionaire","Khorne Berzerker","World Eaters Chosen","Daemon Prince"))-2*qty(e,"Transport"));
+      };
+      check(f,(e,r)=>{
+        if (!qty(e,"Dreadclaws")) return "";
+        if (qty(e,"Transport")||qty(e,"No Rhinos")||countOf(units(e),"Daemon Prince","Defiler","World Eaters Predator"))
+          return "Dreadclaws · only Legionnaires, Berzerkers, Chosen and Dreadnoughts. Replace all ground transport.";
+        return !selected(r,"Spacecraft").length&&"Dreadclaws · Spacecraft required";
+      });
+    }
   }
   {
     start(16,3,"2+");
@@ -506,6 +798,41 @@
     F("Knight Tyrant",250,"Knight Tyrant",[o("Knight Tyrant",250),o("3 War Dog",150)],undefined,"1+");
     F("Hellforge Dreadblades",275,"2 Dreadblade",[o("2 War Dog Thrall",125)],undefined,"1+");
     rows("Mechanicum Hellbore:150:Mechanicum Hellbore:1|Corrupted Acastus:375:Corrupted Acastus:1");
+    for (const f of forms()) {
+      if (has(f,"2 Triaros")) {
+        const needed=e=>{
+          const u=units(e);
+          return Math.ceil((countOf(u,"Dark Ranger","Dark Vanguard","Dark Servitor")+2*countOf(u,"Tainted Robot","Dark Preatorian"))/4);
+        };
+        for (const x of t) alter(f,x.name,{limit:e=>+(x.delta.Triaros<=needed(e))});
+        check(f,e=>numberOf(e,"Triaros")>needed(e)&&"Triaros · maximum "+needed(e));
+      }
+      if (f.name==="Warp Speartip") {
+        for (const k of ["Warp Stalker","Dark Infiltrator"]) alter(f,k,{upgrade:"Speartip"});
+        check(f,e=>{
+          const u=units(e);
+          return u["Mechanicum Termite"]&&!enough(u["Mechanicum Termite"],countOf(u,"Warp Stalker","Dark Infiltrator"),3)&&
+            "Mechanicum Termite · one per three Warp Stalkers or Dark Infiltrators";
+        });
+      }
+      kits(f,"Decimator",[["2 Siege Claws",[1,2,1,2]],["Siege Claw + Strom Laser",[1,2,3]],["Siege Claw + Soulburner Petrard",[1,2,4]],
+        ["Siege Claw + Butcher Cannon",[1,2,5]],["Siege Claw + C-Beam Cannon",[1,2,6]],["Double Butcher Cannons",[5,5],{},25]],true);
+      const arms=[["Thunder Gauntlet",[2]],["Twin Linked Riftcannon",[3,4]],["Warped Plasma Cannon",[5]],["Dread Rocket Launcher",[6]]];
+      kits(f,"Dreadblade",[["2 Thunder Gauntlets",[0,2,2]],...pairs(arms,false).map(([label,rows])=>[label,[0,...rows]])]);
+      // Both lines say 0–1, with no compulsory minimum or OR.
+      for (const [key,fixed,first,second] of [["Forgefiend",[],["Hades Autocannons",0],["Ectoplasma Cannon",1]],
+          ["Knight Tyrant",[0,1,2,3],["Vulcano Lance",4],["Twin Plasma Destructor",5]]]) {
+        if (!possible(f,key)) continue;
+        const sets=[[first],[second],[first,second]];
+        const chosen=pick(f,key,sets.map(s=>[s.map(x=>x[0]).join(" + ")]),e=>numberOf(e,key));
+        for (const x of f.options.slice(-3)) {x.groupMin=0;x.note="Optional · 0–1 of each per model";}
+        view(f,key,(e,n)=>{
+          const counts=chosen(e);
+          return [[n-counts.reduce((a,b)=>a+b,0),"Standard",p=>fitted(p,fixed)],...sets.map((s,i)=>
+            [counts[i],s.map(x=>x[0]).join(" + "),p=>fitted(p,[...fixed,...s.map(x=>x[1])])])];
+        });
+      }
+    }
   }
   {
     start(17,3,"2+");unique("Daemonic Possession");
@@ -521,6 +848,19 @@
     ratio(1.5,a,S("Support Formations","≤ 3 per 2 Battle Titans"));
     rows("Defiler Pack:250:4 Defiler|Soulgrinders:300:4 Soulgrinder|Chaos Marine Warband:355:8 Chaos Space Marine,Lord,4 Rhino|Obliterator Cult:350:4 Obliterator|Acolytes:150:8 Cultist,Heretek,Demonic Pact|Chosen:125:4 Chaos Space Marine");
     air("Aircraft Support");F("Hellblades",200,"3 Hellblade");
+    const effects={Khorne:"+1DC +2CC attacks, Cannot sustain fire",Slaanesh:"+ 5cm movement",Nurgle:"+2DC, Cannot Triple Move",Tzeentch:"+1 Void Shield, EA +2 FF MW"};
+    for (const f of forms()) if (has(f,"Khorne")) {
+      for (const mark of Object.keys(effects)) view(f,mark,()=>[]);
+      view(f,f.name,(e,n)=>{
+        const mark=Object.keys(effects).find(k=>qty(e,k));
+        if (!mark) return null;
+        return [[n,mark,p=>({
+          speed:mark==="Slaanesh"?(parseInt(p.speed,10)+5)+"cm":p.speed,
+          notes:[...p.notes.map(s=>s.replace(/DC\s*(\d+)/,(_,x)=>"DC"+(+x+(mark==="Khorne"?1:mark==="Nurgle"?2:0)))
+            .replace(/(\d+) Void Shields/,(_,x)=>(+x+(mark==="Tzeentch"?1:0))+" Void Shields")),"<p>"+mark+" "+effects[mark]+"</p>"]
+        })]];
+      });
+    }
   }
   {
     start(18,2,"2+");unique("Explorator Archmagos");
@@ -544,6 +884,24 @@
     check(F("Questoris Reliquae",350,"3 Relic Knight Styrix",[swap("Relic Knight Styrix","Relic Knight Magaera",3),o("Seneschal",25),swap("Relic Knight Styrix","Acastus Knight",1,125)]),e=>qty(e,"Acastus Knight")&&!qty(e,"Seneschal")&&"Acastus Knight requires a Seneschal.");
     F("Acastus Reliquae",450,"Seneschal",[mix(2,"Acastus Knight Porphyrion|Acastus Knight Mechanicus")]);
     rows("Avenger Strike Fighters:200:2 Avenger Strike Fighter|Ark Mechanicus Battleship:200");
+    for (const f of forms()) {
+      if (f.name===a) {
+        const infantry=["Skitarii Vanguard","Secutarii Hoplite","Secutarii Peltast"];
+        const choice=pick(f,"Commander replaces",infantry.map(k=>[k]),e=>qty(e,"Commander")&&infantry.filter(k=>beforeAdjust(f,e,k)>0).length>1?1:0,true);
+        infantry.forEach((key,i)=>{
+          const x=f.options[f.options.length-infantry.length+i];
+          x.limit=e=>x.groupMin(e)&&beforeAdjust(f,e,key)>0?1:0;
+        });
+        for (const x of f.options.filter(x=>x.group==="Commander")) delete x.delta["Skitarii Vanguard"];
+        f.adjust=(u,e)=>{
+          if (!qty(e,"Commander")) return;
+          const key=infantry[choice(e).indexOf(1)]||infantry.find(k=>u[k]>0);
+          u[key]=(u[key]||0)-1;
+        };
+      }
+      kits(f,"Ark Mechanicus Battleship",[["Pinpoint",[0]],["Orbital Bombardment",[2]]],true);
+      kits(f,"Ironstrider Ballistarius",[["Twin Cognis Autocannon",[0]],["Twin Cognis Lascannon",[2]]]);
+    }
   }
   {
     start(19,2,"2+"); unique("Archmagos");
@@ -602,6 +960,52 @@
         return total+([...loadouts.values()].some(set=>set.size===1)?25:0);
       };
     }
+    const cards=new Map(source.profiles.map(p=>[p.name,p]));
+    for (const f of forms()) {
+      if (has(f,t.name)) alter(f,t.name,{limit:e=>{
+        const u=units(e);
+        const seats=countOf(u,"Tech Thrall","Tech Priest Auxilia","Vorax Battle-Automata")-qty(e,"Archmagos on Abeyant")+
+          2*countOf(u,"Thallax","Ursarax","Myrmidon Destructor","Myrmidon Secutor");
+        return Math.max(0,Math.ceil(seats/4));
+      }});
+      // Separate activations remain upgrades of their parent for list restrictions and saves.
+      if (has(f,robots[0].name)) f.activations=e=>{
+        const main={...e,counts:[...e.counts]}, result=[main];
+        f.options.forEach((opt,i)=>{
+          const n=e.counts[i];
+          if (!n||!robots.includes(opt)) return;
+          const name=opt.name+" Maniple",total=opt.cost*n;
+          main.counts[i]=0; main.total-=total;
+          result.push({name,total,section:e.section,id:e.id,parentOption:i,counts:[],messages:[],
+            form:{name,cost:total,options:[],base:{[opt.name]:n},initiative:f.initiative}});
+        });
+        return result;
+      };
+      kits(f,"Ark Mechanicus Battleship",[["Orbital Bombardment",[0]],["Pin-point Attacks",[1]]],true);
+      kits(f,"Support Missile",[["Barrage Missile",[0]],["Deathstrike Missile",[1]],["Vortex Missile",[2]],["Warp Missile",[3]]]);
+      if (f.name==="Armiger Knight Talon") {
+        view(f,"Armiger Knight-Moirax",(e,n)=>[[n-qty(e,"Moirax")],[qty(e,"2 Lightning Lock"),"2 Lightning Locks",p=>fitted(p,[0,1])],
+          [qty(e,"Volkite Veuglaire & Siege Claw"),"Volkite Veuglaire & Siege Claw",p=>fitted(p,[2,3,4],{cc:"4+",ff:"4+"})]]);
+        for (const x of f.options) view(f,Object.keys(x.delta)[0],()=>[]);
+      }
+      if (/^Warhound/.test(f.name)) {
+        const pack=f.name==="Warhound Pack";
+        for (const x of f.options.filter(x=>x.equipment)) view(f,Object.keys(x.delta)[0],()=>[]);
+        view(f,"Warhound Class Titan",e=>(pack?["Titan 1","Titan 2"]:["Scout"]).map(group=>{
+          const selected=f.options.flatMap((x,i)=>x.group===group&&e.counts[i]?
+            Array(Math.min(2,e.counts[i])).fill(x.name.split(" · ").at(-1)):[]);
+          return [1,[pack?group:"",...selected].filter(Boolean).join(" · "),()=>({weapons:selected.flatMap(k=>cards.get(k)?.weapons||[])})];
+        }));
+      }
+      if (f.name==="Warbringer Nemesis") view(f,"Warbringer Nemesis Class Titan",(e,n)=>[[n,"",p=>fitted(p,[
+        ...qty(e,"Belicosa Volcano Cannon")?[0]:[],...qty(e,"Mori Quake Cannon")?[1]:[],2,3,4])]]);
+      if (f.name==="Warmaster") for (const key of ["Warmaster Class Titan","Warmaster Iconoclast Class Titan"]) view(f,key,(e,n)=>{
+        const ids=[0,1,...qty(e,"Anvilus Defence Batteries")?[2]:[],...qty(e,"Defensor Bombard Turrets")?[3]:[],4];
+        if (key.includes("Iconoclast")) ids.push(...qty(e,"Kirus Grav Imploder")?[5,6,7]:[],8,...qty(e,"Kirus Siege Drill")?[9]:[],10);
+        else ids.push(5,6);
+        return [[n,"",p=>fitted(p,ids)]];
+      });
+    }
   }
   // Delegate allied groups to their original rules, preserving option positions.
   function allied(slug,s,filter,forbid=()=>false) {
@@ -633,6 +1037,7 @@
     F("Ironstrider Cohort",200,"4 Ironstrider Balistarii",[o("Dragoons",0,1,"-4 Ironstrider Balistarii,4 Ironstrider Dragoon")]);
     for(const sect of army.sections)for(const f of sect.forms)if(!/Squadron|Orbital|Lander/.test(f.name))f.options.push(o("Skitarii Alpha"));
     rules(r=>sum(r.entries,"Skitarii Alpha")>Math.floor(r.budget/500)&&"Skitarii Alpha · 1 per 500 points");
+    for (const f of forms()) kits(f,"Ark Mechanicus",[["Pinpoint Attack",[0]],["Orbital Bombardment",[1]]],true);
     air("Cataphractii Allies");
     for(const slug of ["adeptus-mechanicus-skitarii-legion","adeptus-mechanicus-titan-legion"])for(const s of ARMIES.get(slug).sections.slice(0,2))allied(slug,s,f=>f.name!=="Majoris",x=>/^(Magos|Legate)$/.test(x.name)||x.house);
   }
@@ -662,6 +1067,26 @@
     F("Inquisitorial Storm Troopers",200,"8 Inquisitorial Storm Trooper,Inquisitor,4 Rhino",[o("4 Valkyrie",150,1,"-4 Rhino,4 Valkyrie")],undefined,"2+");
     rows("Inquisitorial Hellhound Platoon:250:6 Inquisitorial Hellhound|Inquisitional Tank Company:400:6 Leman Russ",[],"2+");
     air("Grey Knight Aircraft");rows("Thunderhawk Gunship:200|Landing Craft:350|Stormtalon Gunship:200:2 Stormtalon Gunship");F("Thunderhawk Transporter",175,"Thunderhawk Transporter",[o("Thunderhawk Transporter",100)]);
+    for (const f of forms()) {
+      kits(f,"Grey Knight Dreadnought",[["2 TL Auto Cannon",[0]],["Doom Fist + Heavy Psycannon",[1,2]]]);
+      const rhino=f.options.find(x=>/^[23] Rhino$/.test(x.name));
+      const seats=e=>countOf(e.form.base,"Grey Knight Strike","Grey Knight Purifier","Grey Knight Purgation","Grey Knight Interceptor")
+        -2*(qty(e,"Land Raider")+qty(e,"Land Raider Redeemer"))-3*qty(e,"Land Raider Crusader")-qty(e,"Razorback");
+      if (rhino) {
+        const free={group:"Free transport",groupMax:1,note:"Counts as one of three upgrades."};
+        alter(f,rhino.name,{...free,label:"Rhinos · minimum required"});
+        f.options.push(o("Drop Pods",0,1,"Drop Pod",free));
+        podCheck(f,"Strike Cruisers",["Grey Knight Strike","Grey Knight Purgation","Grey Knight Purifier","Grey Knight Dreadnought","Nemesis Dreadknight",
+          "Captain","Grand Master","Paladin Escort","Librarian"]);
+        f.adjust=(u,e)=>{
+          u.Rhino=qty(e,rhino.name)?rhinos(seats(e)-2*Math.max(0,qty(e,"Storm Raven")-qty(e,"Eternal Warriors"))):0;
+        };
+      }
+      if (has(f,"Storm Raven")&&f.name!=="Terminators") check(f,e=>{
+        const n=qty(e,"Storm Raven"),required=rhinos(seats(e))+qty(e,"Eternal Warriors");
+        return n&&n!==required&&"Storm Raven · "+required+" required for all passengers";
+      });
+    }
   }
   {
     start(22,4,"1+");unique("Living Saint","Emperor’s Champion");rules(r=>sum(r.entries,"Canoness")+sum(r.entries,"Marshall")>1&&"Supreme Commander · 0–1");
@@ -679,6 +1104,18 @@
     F("Sword Brethren Terminators",350,"4 Assault Terminator",[c,g("Transport",1,"4 Land Raider:300|2 Land Raider Crusader:125")]);
     F("Predator Detachment",250,"",[mix(4,pred),hunter]);
     air("Black Templars Navy");rows("Black Templars Thunderhawk:250:Thunderhawk Gunship|Black Templars Stormtalon:200:2 Stormtalon Gunship");
+    for (const f of forms()) {
+      if (f.name==="Mission") {
+        alter(f,"4 Rhino",{label:"4 Sororitas Rhino",delta:{"Sororitas Rhino":4}});
+        alter(f,"Repressor",{max:4});
+        check(f,e=>{
+          const other=qty(e,"Immolator")+2*qty(e,"Repressor");
+          return (qty(e,"4 Rhino")?other!==0:other!==8)&&"Transports · 4 Sororitas Rhinos or exactly 8 places in Immolators and Repressors";
+        });
+      }
+      if (f.name==="Redemptionist") check(f,e=>!qty(e,"5 Chimera")&&"Transports · 5 Chimera required");
+      for (const x of f.options.filter(x=>x.group==="Transport")) x.groupMin=1;
+    }
   }
   const drones=o("2 Gun Drone",25),ether=o("Ethereal",50),sky=o("Skyray",100);
   const tiger=()=>F("Tiger Shark Squadron",175,"2 Tiger Shark",[o("6 Gun Drone",100)]);
@@ -703,6 +1140,29 @@
     rows("Barracuda Squadron:200:3 Barracuda|Orca Dropship:150:Orca|Spacecraft:200:Protector Class Cruiser|AX-1-0 Squadron:350:2 Tiger Shark AX-1-0");
     F("Manta Dropship",575,"Manta",[],undefined,"1+");
   }
+  // Target one unit already present. The attached ability never adds a passenger.
+  function leader(f,group,keys,required,bonus="") {
+    const choices=keys.filter(k=>possible(f,k.split(" · ")[0]));
+    if (!choices.length) return;
+    const get=pick(f,group,choices.map(k=>[k]),required,true);
+    choices.forEach((choice,i)=>{
+      const [key,kit]=choice.split(" · ");
+      const opt=f.options[f.options.length-choices.length+i];
+      opt.limit=e=>(kit?qty(e,choice):numberOf(e,key))?required(e):0;
+      const previous=f.views?.[key];
+      view(f,key,(e,n,u)=>{
+        const rows=previous?.(e,n,u)||[[n]];
+        if (!get(e)[i]) return rows;
+        const index=kit?rows.findIndex(row=>row[1]===kit):0;
+        if (index<0) return rows;
+        const rest=rows.slice(), [[count,label,mod]]=rest.splice(index,1);
+        return [[1,[label,group,"Leader"].filter(Boolean).join(" · "),p=>{
+          const old=mod?.(p)||{};
+          return {...old,name:(old.name||p.name)+" · "+[label,group,"Leader"].filter(Boolean).join(" · "),notes:notes({...p,...old},"Leader"+bonus)};
+        }],[count-1,label,mod],...rest];
+      });
+    });
+  }
   {
     start(24,3,"2+");unique("Xar’Shas’O","Ethereal");
     const a=S("Hunter Cadres"),head=n=>mix(n,"Ion Hammerhead|Plasma Hammerhead|Missile Hammerhead|Railgun Hammerhead|Fusion Hammerhead");
@@ -718,13 +1178,22 @@
     F("AX-1-0 Squadron",350,"2 Tiger Shark AX-1-0");
     F("Barracuda Squadron",150,"2 Barracuda",[o("Barracuda",75)]);F("Manta Dropship",650,"Manta",[],undefined,"1+");
     F("Spacecraft",200,"Protector Class Cruiser",[swap("Protector Class Cruiser","Custodian Class Battleship",1,25)],1);tiger();
+    for (const f of forms()) {
+      kits(f,"Sentry Drone Turret",[["Twin Fusion Blasters",[0]],["Twin Plasma Rifles",[1]],["Twin Missile Pods",[2]]]);
+      const rows={"Ion Hammerhead":3,"Fusion Hammerhead":4,"Missile Hammerhead":5,"Plasma Hammerhead":6};
+      for (const [k,i] of Object.entries(rows)) view(f,k,(e,n)=>[[n,"",p=>({...fitted(p,[0,1,i]),name:k,notes:["<p>Skimmer</p>"]})]]);
+      if (has(f,"Command Node")) {
+        alter(f,"Command Node",{delta:{}});
+        leader(f,"Command Node",[...Object.keys(rows),"Railgun Hammerhead","Scorpionfish"],e=>qty(e,"Command Node"));
+      }
+    }
   }
   {
     start(25,3,"2+");unique("Enclave Shas’o");
     const a=S("Enclave Core Formations"),h=o("2 Hammerhead",100),p=o("3 Piranha",75);
     F("Crisis Battlesuit Cadre",250,"4 Enclave XV8 Crisis Battlesuit",[g("Commander",1,"Enclave Shas’el:25|Enclave Shas’o:100"),o("Enclave XV8 Crisis Battlesuit",50,4),drones],undefined,"1+");
     const fw=F("Fire Warrior Cadre",225,"8 Fire Warrior",[o("Mechanised",0,1,"-2 Fire Warrior,3 Devilfish"),o("3 XV88 Broadside",150),g("Fire Warriors",1,"4 Fire Warrior:100|4 + transport:125:1:4 Fire Warrior,2 Devilfish"),drones,h,path,p]);
-    check(fw,e=>e.counts.slice(1).filter(Boolean).length>3&&"Enclave upgrades · ≤ 3");
+    check(fw,e=>fw.options.filter((x,i)=>i&&!x.configuration&&e.counts[i]).length>3&&"Enclave upgrades · ≤ 3");
     ratio(2,a,S("Enclave Support Formations","≤ 2 per Core Formation"));
     F("Armour Support Group",200,"4 Hammerhead",[h],1);F("Broadside Group",300,"6 XV88 Broadside");
     F("Pathfinder Group",175,"4 Pathfinder,2 Devilfish",[drones,path,p]);F("Recon Skimmer Group",175,"6 Piranha",[drones,p]);
@@ -732,6 +1201,15 @@
     air("Air Caste Formations",4);
     rows("Barracuda Squadron:175:2 Enclave Barracuda|Orca Dropship:150:Orca|Tiger Shark Strike Squadron:200:2 Tiger Shark Missile Strike");
     F("Manta Dropship",675,"Manta",[],undefined,"1+");F("Spacecraft",225,"Hero Class Cruiser",[swap("Hero Class Cruiser","Explorer Class Battleship")],1);tiger();
+    for (const f of forms()) {
+      kits(f,"Hammerhead",[["Railgun",[0,1,3]],["Ion Cannon",[0,1,4]],["Twin Fusion Cannons",[0,1,5]]]);
+      if (army.sections[0].forms.includes(f)) {
+        const rule=source.special.find(([title])=>title==="BLOOD BROTHERS")[1].match(/All Crisis Battlesuit[^<]+/)[0];
+        leader(f,"Blood Brothers",["Enclave XV8 Crisis Battlesuit","Fire Warrior","Gun Drone","Pathfinder","XV88 Broadside",
+          "Devilfish","Piranha","Hammerhead · Railgun","Hammerhead · Ion Cannon","Hammerhead · Twin Fusion Cannons"],()=>1,". "+rule);
+        f.note=rule;
+      }
+    }
   }
   {
     start(26,3,"2+");unique("Kroot High Master Shaper");one("Kroot Warsphere");
@@ -739,7 +1217,7 @@
     const a=S("Kroot Carnivore Kindred"),c=g("Commander",1,"Kroot Shaman:25|Kroot Big Game Hunter:50"),h=o("3 Kroot Hound",50),u=o("5 Kroot Hunter",100);
     const adapt=g("Shaper Adaptation",1,"Bold|Chameleon|Eagle Eyes");
     const f=F("Kroot Carnivore Kindred",175,"Kroot Master Shaper,9 Kroot Carnivore",[c,o("Kroot High Master Shaper",75),o("5 Kroot Carnivore",75),h,u,o("3 Krootox Herd",50),o("Drop Pods",25),adapt]);
-    check(f,e=>e.counts.slice(0,-3).filter(Boolean).length>3&&"Upgrades · ≤ 3");
+    check(f,e=>e.counts.slice(0,8).filter(Boolean).length>3&&"Upgrades · ≤ 3");
     ratio(2,a,S("Kroot Support Kindreds","≤ 2 per Carnivore Kindred"));
     for (const [n,cost,opts] of [["Vulture",150,[o("5 Kroot Vulture",100)]],["Stalker",175,[c,h]],["Hunter",150,[c,u]],["Tracker",175,[c,o("5 Kroot Tracker",125)]]])
       F("Kroot "+n+" Kindred",cost,"Kroot Shaper,4 Kroot "+n,[opts,adapt]);
@@ -747,17 +1225,47 @@
     F("Kroot Abominations",175,"4 Abomination",[o("2 Abomination",75)]);
     F("Great Knarloc",175,"3 Great Knarloc",[g("Great Knarlocs",1,"3 Great Knarloc:175|3 Great Knarloc Skyray:175")]);
     air("Kroot Rare Units");rows("Ygothlac Forest Spitting Terror:350:2 Ygothlac Forest Spitting Terror|Troopship:175");
+    const bodies=["Kroot Master Shaper","Kroot Carnivore","Kroot Hunter","Kroot Hound","Krootox Herd","Feral Kroot"];
+    const cargo=e=>countOf(units(e),...bodies,"Kroot Vulture","Kroot Stalker","Kroot Tracker","Abomination","Great Knarloc","Great Knarloc Skyray","Ygothlac Forest Spitting Terror");
+    alter(f,"Drop Pods",{price:(q,e)=>25*q*cargo(e),note:"25 points per unit, including Master Shaper. Master Shaper eligibility needs agreement."});
+    view(f,"Drop Pods",(e,n,u)=>[[countOf(u,...bodies)]]);
+    f.options.push(o("Launch from Troopship",0,1,"Troopship launch",{conditional:true,limit:e=>qty(e,"Drop Pods")}));
+    const aboard="Aboard Warsphere";
+    for (const group of forms()) {
+      if (group.name==="Troopship") group.options.push(o(aboard));
+      else if (group!==f && group.name!=="Kroot Warsphere") group.options.push(o(aboard));
+    }
+    const launched=r=>r.entries.filter(e=>qty(e,"Launch from Troopship"));
+    rules(r=>r.entries.reduce((n,e)=>n+((qty(e,aboard)||qty(e,"Drop Pods")&&!qty(e,"Launch from Troopship"))?cargo(e):0),0)>80&&
+        "Kroot Warsphere · maximum 80 embarked units",
+      r=>sum(selected(r,"Troopship"),aboard)>6&&"Kroot Warsphere · maximum 6 embarked Troopships",
+      r=>launched(r).reduce((n,e)=>n+Math.ceil(cargo(e)/10),0)>selected(r,"Troopship").length&&"Troopship launch · 10 passengers per Troopship");
+    army.reminders=r=>sum(r.entries,"Drop Pods")?["Master Shaper is priced as a passenger but omitted from the passenger list. Confirm eligibility before play."]:[];
   }
   {
     start(27,"1 (3)","1+");
     army.strategy=r=>r.entries.some(e=>e.section.startsWith("Invasion"))?"1 (3)":1;unique("Dominatrix","Hive Mind Symbiote");
+    const profiles=new Map(source.profiles.map(p=>[p.name,p]));
+    const species=new Map(Object.entries(source.matches).map(([k,ids])=>[k,profiles.get(ids[0])]));
+    function payload(e) {
+      let weight=0, engines=0;
+      for (const [k,n] of Object.entries(units(e))) {
+        if (k==="Tyranocyte"||n<=0) continue;
+        const type=species.get(k)?.type;
+        if (type==="WE") engines+=n;
+        weight+=n*({INF:1,LV:2,AV:4}[type]||0);
+      }
+      return {weight,engines};
+    }
+    rules(r=>r.entries.some(e=>qty(e,"Tyranocyte"))&&!selected(r,"Tyranid Cruiser").length&&"Tyranocytes · Tyranid Cruiser required",
+      r=>r.entries.reduce((n,e)=>n+(qty(e,"Tyranocyte")?payload(e).weight:0),0)>60&&"Tyranid Cruiser · capacity exceeded (60 transport spaces)");
     rules(r=>new Set(r.entries.map(e=>e.section.split(" · ")[0])).size>1&&"Choose only one force: Invasion, Subjugation or Consumption.",
       r=>sum(r.entries,"Dominatrix")+sum(r.entries,"Hive Mind Symbiote")>1&&"Hive Node · 0–1");
     for (const type of ["Invasion","Subjugation","Consumption"]) {
       const inv=type==="Invasion",con=type==="Consumption";
       S(type+" · Core Formations");
       for (const sp of [false,true]) {
-        const common=sp?(inv?1:0):con?3:40;
+        const common=sp?(inv?1:0):con?3:Infinity;
         const syn=g("Synapse",sp?(con?2:1):3,"2 Tyranid Warrior:100|Hive Tyrant:100|Tervigon:100"+(con?"":"|2 Zoanthrope:50")+(inv?"|2 Shrike:125|Winged Hive Tyrant:100":"|Dominatrix:350:1"),1);
         const com=[],rare=[],repl=[];
         function cluster(list,name,size,costs,variants=[]) {
@@ -766,7 +1274,10 @@
             const k=size*(i+1);
             list.push(k+" "+name+":"+value+"::"+k+" "+base);
           });
-          if(variants.length)repl.push(replaces(base,120,variants.join("|")));
+          if(variants.length) {
+            const available=e=>e.form.options.reduce((n,x,i)=>n+Math.max(0,x.delta[base]||0)*e.counts[i],0);
+            repl.push(replaces(base,1,variants.join("|")).map(x=>({...x,limit:available,groupMax:available,conditional:true})));
+          }
         }
         if(common) {
           const sizes=all=>all.slice(0,con?1:inv?3:2);
@@ -781,8 +1292,8 @@
         cluster(rare,"Carnifex",3,sizes(150,275),inv?["Haruspex","Malefactor"]:["Haruspex","Malefactor","Maleceptor","Toxicrene"]);
         cluster(rare,"Dactylis",3,sizes(200,375),["Exocrine"]);cluster(rare,"Tyranofex",1,sizes(125,225));cluster(rare,"Heirodule",1,sizes(150,300));
         if(inv)cluster(rare,"Tervigon · Rare",1,[100]);if(con)cluster(rare,"Trygon",1,[75,150]);
-        const rares=g("Rare",sp&&con?4:(!inv&&!con&&!sp)?40:2,rare.join("|"),sp?(con?2:1):con?1:0);
-        const f=F(sp?"Specialist Swarm":"Horde Swarm",0,"",[syn,common?g("Common",common,com.join("|"),inv&&!sp?2:1):[],rares,repl,con?[]:o("Hive Mind Symbiote",50),inv?o("Tyranocyte",15,100):[]]);
+        const rares=g("Rare",sp&&con?4:(!inv&&!con&&!sp)?Infinity:2,rare.join("|"),sp?(con?2:1):con?1:0);
+        const f=F(sp?"Specialist Swarm":"Horde Swarm",0,"",[syn,common?g("Common",common,com.join("|"),inv&&!sp?2:1):[],rares,repl,con?[]:o("Hive Mind Symbiote",50),inv?o("Tyranocyte",15,1,"Tyranocyte",{limit:e=>Math.ceil(payload(e).weight/4)}):[]]);
         // Start with a minimum-size swarm. Weapons still need an explicit choice.
         for (const group of ["Synapse","Common","Rare"]) {
           const first=f.options.find(x=>x.group===group);
@@ -790,6 +1301,12 @@
         }
         f.units=Roster.counted(units({form:f,counts:f.options.map(x=>x.initial||0)}));
         check(f,e=>qty(e,"Hive Mind Symbiote")&&!qty(e,"Hive Tyrant")&&!qty(e,"Winged Hive Tyrant")?"Hive Mind Symbiote requires a Hive Tyrant.":!inv&&!con&&!sp&&qty(e,"Rare")>qty(e,"Common")?"≤ 1 Rare per Common Cluster":"");
+        if (inv) check(f,e=>{
+          if (!qty(e,"Tyranocyte")) return "";
+          const {weight,engines}=payload(e);
+          if (engines) return "Tyranocytes · War Engines cannot embark";
+          return !enough(qty(e,"Tyranocyte"),weight,4)&&"Tyranocytes · "+Math.ceil(weight/4)+" required for the entire swarm";
+        });
       }
       const b=S(type+" · Independent Swarms",con?"≤ 2/3":"≤ 1/3");cap(con?1.5:3,b);
       if(!con){
@@ -824,6 +1341,59 @@
       weapons(f,"Heirophant",1,carapace+"|Bile Launcher:50|Spine-Cloud Spray:15",true,"Heirophant carapace");
       weapons(f,"Hydraphant",1,"Hydraphant Scything Talons|Hydraphant Crushing Claws:75");
       weapons(f,"Hydraphant",1,"Hydraphant Bile Launcher:50|Hydraphant Bio-Plasma Cannon:60|Acidic Thorn Driver:40",true,"Hydraphant carapace");
+      // Keep aggregate choices readable in older saves. Where more than one
+      // pairing is possible require the owner to assign complete kits.
+      for (const key of ["Tyranid Warrior","Shrike","Tervigon","Hive Tyrant","Winged Hive Tyrant","Carnifex","Heirodule"]) {
+        const slots=f.options.filter(x=>x.group===key);
+        if (!slots.length) continue;
+        const tops=f.options.filter(x=>x.group===key+" carapace");
+        const total=e=>slots.reduce((s,x)=>s+qty(e,x.name),0);
+        const label=x=>Object.keys(x.delta)[0];
+        for (const x of [...slots,...tops]) {
+          x.assignedToModel=true;
+          const item=label(x);
+          view(f,item,(e,n)=>{
+            const used=f.options.reduce((s,opt,j)=>s+(opt.assignedToModel&&opt.delta[item]?e.counts[j]:0),0);
+            return [[n-used]];
+          });
+        }
+        const card=(count,items)=>[count,items.map(label).join(" + "),p=>({
+          weapons:[...p.weapons.filter(row=>row[1]!=="*"),...items.flatMap(x=>species.get(label(x))?.weapons||[])]
+        })];
+        if (["Tyranid Warrior","Shrike","Tervigon"].includes(key)) {
+          view(f,key,(e,n)=>[[n-total(e)],...slots.map(x=>card(qty(e,x.name),[x]))]);
+          continue;
+        }
+        const mode="Individual kits · "+key;
+        f.options.push(o(mode,0,1,"",{limit:e=>+!!numberOf(e,key),conditional:true,note:"Choose complete sets instead of pooled equipment."}));
+        for (const x of [...slots,...tops]) {
+          x.configuration=true;
+          const max=x.limit;
+          x.limit=x.groupMax=e=>qty(e,mode)?0:max(e);
+          if (!tops.includes(x)) x.groupMin=x.limit;
+        }
+        const need=e=>qty(e,mode)?numberOf(e,key):0;
+        const sets=slots.flatMap((first,j)=>slots.slice(j).flatMap(second=>[null,...tops].map(top=>[first,second,top].filter(Boolean))));
+        const choices=pick(f,key+" kit",sets.map(set=>[set.map(label).join(" + "),set.reduce((s,x)=>s+x.cost,0)]),need);
+        const chosen=e=>[...slots,...tops].flatMap(x=>Array(Math.min(3,qty(e,x.name))).fill(x));
+        const ambiguous=e=>!qty(e,mode)&&numberOf(e,key)>1&&
+          (slots.filter(x=>qty(e,x.name)).length>1||tops.filter(x=>qty(e,x.name)).length>1);
+        check(f,e=>ambiguous(e)&&key+" · assign mixed equipment using Individual kits");
+        view(f,key,(e,n)=>{
+          if (qty(e,mode)) {
+            const amounts=choices(e);
+            return [[n-amounts.reduce((s,q)=>s+q,0)],...sets.map((set,j)=>card(amounts[j],set))];
+          }
+          if (ambiguous(e)||total(e)!==n*2) {
+            const pooled=[...slots,...tops].filter(x=>qty(e,x.name)).map(x=>qty(e,x.name)+" × "+label(x));
+            return pooled.length?[[n,"Unassigned · "+pooled.join(", ")]]:null;
+          }
+          if (n===1) return [card(n,chosen(e))];
+          const main=slots.find(x=>qty(e,x.name)),top=tops.find(x=>qty(e,x.name));
+          const withTop=top?qty(e,top.name):0;
+          return [card(n-withTop,[main,main]),...top?[card(withTop,[main,main,top])]:[]];
+        });
+      }
     }
   }
   for(const i of [28,29,30]) {
@@ -873,5 +1443,19 @@
       rows("Æonic Orb:600|Tesseract Vault:300:Tesseract Vault:1|Night Scythes:175:2 Night Scythe|Night Shroud Bomber:275:2 Night Shroud Bomber");
       F("Doom Scythes",225,"2 Doom Scythe",[o("Doom Scythe",100)]);
     }else if(!m)F("Seraptek Heavy Construct",350);
+    for (const f of forms()) {
+      if (!((s&&f.name==="Triarch Phalanx") || (m&&f.options.some(x=>x.group==="Nemesor")))) continue;
+      const required=f.base.Lord?null:has(f,"Command Barge")?"Command Barge":"Lord";
+      const full=required==="Command Barge"?125:required?100:75;
+      const note=required?"Requires "+required+" · +"+full+" points in total":"Lord included · +75 points in total";
+      for (const x of f.options) if (x.group==="Nemesor"||x.name==="Overlord") alter(f,x.name,{note});
+      const replacing=e=>qty(e,s?"Overlord":"Nemesor");
+      if (required) {
+        f.adjust=u=>{ if (u.Lord<0) u.Lord=0; };
+        check(f,e=>replacing(e)&&!qty(e,required)&&note);
+      }
+      if (required==="Command Barge") view(f,"Command Barge",(e,n)=>replacing(e)?
+        [[n,"",()=>({name:"Catacomb Command Barge"})]]:null);
+    }
   }
 })();

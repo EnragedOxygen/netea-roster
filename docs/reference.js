@@ -12,7 +12,7 @@ function registerReferenceResolver(slug, resolve, describe) {
 const RosterReference = (() => {
   const {t} = I18n;
   const profilesByArmy = new Map();
-  function collect(roster, entries = roster.entries) {
+  function collect(roster, entries = roster.activations || roster.entries) {
     const base = REFERENCE_DATA.armies[roster.army];
     const strategy = ARMIES.get(roster.army).strategy;
     const army = typeof strategy === "function" ? {...base,strategy:strategy(roster)} : base;

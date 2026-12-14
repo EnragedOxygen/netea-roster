@@ -250,6 +250,7 @@
       if (sectionFilter !== "" && sectionFilter !== String(si)) return;
       const rows = [];
       section.forms.forEach((form, fi) => {
+        if (form.hidden) return;
         if (search && !(form.name + " " + catalogueText(form.units)).toLocaleLowerCase().includes(search)) return;
         rows.push('<div class="form-row"><div class="form-copy"><div class="form-name">' + esc(form.name) +
           '</div><div class="units">' + esc(catalogueText(form.units)) + '</div></div><span class="form-points" title="' + t("Стоимость при добавлении с начальной комплектацией") + '">' +
@@ -280,8 +281,9 @@
     $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
       '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>' + t("Формаций · ") +
-      roster.entries.length + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
-    $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) : "";
+      roster.activations.length + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
+    $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) +
+      roster.reminders.map(s=>'<p class="subtle">'+esc(s)+'</p>').join("") : "";
     if (!roster.entries.length) {
       $("roster-list").innerHTML = '<div class="empty"><div class="empty-mark" aria-hidden="true"></div><strong>' + t("Ростер пока пуст") + '</strong><p>' + t("Выберите формацию в каталоге и нажмите «+».") + '</p></div>';
     } else {
@@ -294,7 +296,7 @@
           esc(Roster.groupName(copies)) + '</span><div class="units">' + esc(Roster.composition(entry, roster)) + '</div></button><span class="form-points" title="' +
           copies.length + ' × ' + point(entry.total) + '">' + num(entry.total * copies.length) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
           '" aria-label="' + esc(edit) + '" title="' + esc(edit) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
-          esc(entry.id) + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
+          esc(entry.id) + '" data-parent-option="' + (entry.parentOption ?? "") + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
       }).join("");
     }
     const memo = $("reference-body");
@@ -379,7 +381,7 @@
     });
     const rows = opts.map((opt, i) => {
       if (opt.hidden || (opt.house && !roster.houseRules)) return "";
-      if (opt.conditional && !e.counts[i] && !Roster.maximum(opt,e,roster)) return "";
+      if (opt.conditional && !opt.mountChoice && !e.counts[i] && !Roster.maximum(opt,e,roster)) return "";
       if (opt.mountChoice) {
         const indices = mounts.get(opt.group);
         const selected = indices.filter(j => e.counts[j] > 0);
@@ -387,9 +389,11 @@
         if (selected.length <= 1 && selected.every(j=>e.counts[j] === 1)) {
           if (indices[0] !== i) return "";
           const choices = indices.filter(j => e.counts[j] || Roster.maximum(opts[j],e,roster)>0).map(j => {
-            const w = opts[j].weapon, label = w.name + " · " + w.category;
+            const x = opts[j], w = x.weapon;
+            const label = w ? w.name + " · " + w.category : x.label + (x.cost ? " · " + signed(x.cost) : "");
             return '<option value="' + j + '"' + (e.counts[j] ? ' selected' : '') + '>' + esc(label) + '</option>';
           });
+          if (!choices.length) return "";
           const empty = '<option value=""' + (selected.length ? '' : ' selected') + '>—</option>';
           return '<label class="edit-row mount-select"><span class="form-name">' + esc(opt.group) +
             '</span><select data-act="mount" data-opt="' + i + '" data-selected="' + (selected[0] ?? '') +
@@ -438,6 +442,12 @@
     if (val === 1 && opt.group && (opt.groupMax ?? 1) === 1) {
       opts.forEach((other, j) => { if (j !== index && other.group === opt.group) counts[j] = 0; });
     }
+    // Clear dependent choices only when the corresponding model has disappeared.
+    // Saved/imported data stays untouched until the user edits this formation.
+    const next={...e,counts};
+    opts.forEach((x,i)=>{
+      if (counts[i] && x.configuration && x.conditional && x.limit && !x.limit(next,roster) && x.limit(e,roster)) counts[i]=0;
+    });
     raw.entries.find(item => item.id === editing).choices = opts.map((o,i) => [o.name, counts[i], i]);
     draftChanged(); editor(editing, true);
   }
@@ -544,7 +554,10 @@
       const index = raw.entries.findIndex(item => item.id === (id ?? editing));
       if (index < 0) return;
       const row = roster.groups.findIndex(copies => copies.some(entry => entry.id === raw.entries[index].id));
-      raw.entries.splice(index, 1);
+      if (button.dataset.parentOption) {
+        const parent = roster.entries[index], option = Number(button.dataset.parentOption);
+        raw.entries[index].choices = Roster.options(parent.form).map((o,i)=>[o.name,i===option ? 0 : parent.counts[i],i]);
+      } else raw.entries.splice(index, 1);
       draftChanged(); close();
       const buttons = $("roster-list").querySelectorAll('.icon[data-act="remove"]');
       (buttons[row] || buttons[row - 1] || $("save-roster")).focus({preventScroll:true});

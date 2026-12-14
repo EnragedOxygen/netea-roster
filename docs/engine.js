@@ -118,7 +118,7 @@ const Roster = (() => {
       for (const [name, g] of groups) {
         if (g.count >= g.min && g.count <= g.max) continue;
         const label = g.equipment && name !== "Оружие" ? catalogueText("Оружие") + " · " + catalogueText(name) : catalogueText(name);
-        entry.messages.push(label + t(" — выбрано ") + g.count + t(", требуется ") + (g.min === g.max ? g.min : g.min + "–" + g.max) + ".");
+        entry.messages.push(label + t(" — выбрано ") + g.count + t(", требуется ") + (g.max===Infinity ? "≥ "+g.min : g.min === g.max ? g.min : g.min + "–" + g.max) + ".");
       }
       if (form.validate) entry.messages.push(...form.validate(entry, roster).map(catalogueText));
     }
@@ -137,8 +137,11 @@ const Roster = (() => {
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
-    for (const entry of roster.entries) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.customName, entry.description]);
+    // List validation and serialization use the purchases. The roster and reports use activations.
+    roster.activations = roster.entries.flatMap(e=>e.form.activations?.(e) ?? [e]);
+    roster.reminders = army.reminders?.(roster) ?? [];
+    for (const entry of roster.activations) {
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
