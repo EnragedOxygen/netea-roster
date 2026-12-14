@@ -160,7 +160,7 @@
         weapons:[...fixed,...fitted], abilities,notes,
         source, url:url+"#page="+(scout ? 5 : 4), variantKey:JSON.stringify([unit,fitted,abilities])};
     }
-    return {name, units:size+" × "+unit, cost, options, ttlMark:mark, ttlClass:type, house:true, sourceUrl:url,
+    return {name, units:size+" × "+unit, cost, options, ttlMark:mark, ttlClass:type,  sourceUrl:url,
       validate, composition:e=>{
         const models = Array.from({length:size}, (_,i)=>{
           const bag = {};
@@ -179,7 +179,7 @@
       weapons:[["2 × Battle Cannon","75cm","AP4+/AT4+, 360° Arc"],weaponRow],abilities:["Fearless","Reinforced Armour","Walker"],
       notes:["<p>Damage Capacity: 3 · Void Shields: 2</p>"],source,url:url+"#page="+(name==="Questor"?6:5)};
     return {name:profile.name+" · Slaanesh",units:"1–2 × "+profile.name,cost, options:[{name:"+ "+profile.name,cost:pairCost-cost,max:1}],
-      ttlMark:slaanesh,ttlClass:name,house:true,sourceUrl:url,composition:e=>(1+e.counts[0])+" × "+profile.name,
+      ttlMark:slaanesh,ttlClass:name,sourceUrl:url,composition:e=>(1+e.counts[0])+" × "+profile.name,
       reference:()=>({initiative:"2+",units:[],profiles:[profile],rules:["ttl-loadouts"]})};
   }
   REFERENCE_DATA.rules["ttl-loadouts"] = {name:source, url, body:"<p>Hell-forged Weaponry (pp. 1, 3) · Formations and upgrades (p. 2) · Titan data sheets and critical hit effects (pp. 4–6).</p>"};
@@ -201,7 +201,7 @@
     for (const f of forms) f.countsAs = countsAs;
     const allowance = cult ? "На союзных титанов доступно до 1/3 очков армии. Каждая формация занимает одно место поддержки ковена своей метки. Chaos Undivided подходит любому ковену." :
       "Союзные титаны входят в общую треть очков армии, выделенную на союзников.";
-    army.sections.push({name:sectionName,house:true,sourceUrl:url,forms,note:source+" · "+allowance});
+    army.sections.push({name:sectionName,expansion:"Developmental",sourceUrl:url,forms,note:source+" · "+allowance});
     const hostValidate = army.validate;
     army.validate = (roster,army) => {
       const messages = hostValidate(roster,army);

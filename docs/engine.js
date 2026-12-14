@@ -11,6 +11,8 @@ const Roster = (() => {
   const displayTitle = raw => raw.title.trim() || t("Новый ростер");
   const uuid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const options = form => form.options || [];
+  const stageNames = ["Developmental","Experimental"];
+  const stageOf = item => item.expansion || ARMY_INDEX[item.sourceArmy || item.ally]?.stage;
   const initial = opt => opt.initial ?? opt.min ?? 0;
   // Compact shared rosters omit counts equal to initial. New purchases can use a different loadout.
   const startingQuantity = opt => opt.equipment ? 0 : initial(opt);
@@ -42,8 +44,7 @@ const Roster = (() => {
     return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
   }
   function create(army, title = "", budget = 3000) {
-    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: [],
-      ...(ARMY_INDEX[army].house ? {houseRules:true} : {})};
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
   }
   function add(raw, section, form) {
     const choices = options(form).map((opt, i) => [opt.name, startingQuantity(opt), i]);
@@ -66,9 +67,16 @@ const Roster = (() => {
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
     const roster = {army: raw.army, budget: raw.budget, entries: [], messages: [], total: 0};
-    roster.houseRequired = !!ARMY_INDEX[raw.army].house;
+    // The base list and actual purchases determine the badges. Ignore status fields
+    // in imports and keep the old houseRules bit solely for expansion visibility.
+    const baseStage = ARMY_INDEX[raw.army].stage;
+    const sections = ARMIES.get(raw.army).sections;
+    const stages = new Set([baseStage]);
+    roster.hasExpansions = sections.some(s=>s.expansion);
+    roster.usesExpansions = false;
     for (const item of raw.entries) {
-      const form = formFor(raw.army, item.section, item.name);
+      const section = sections.find(s=>s.name===item.section);
+      const form = section?.forms.find(f=>f.name===item.name);
       if (!form) throw new Error(t("В каталоге отсутствует формация «") + String(item.name) + "».");
       if (typeof item.id !== "string" || ids.has(item.id) || !Array.isArray(item.choices)) throw new Error(t("Некорректная запись формации."));
       ids.add(item.id);
@@ -91,9 +99,18 @@ const Roster = (() => {
       }
       opts.forEach((opt,i)=>{ if (opt.legacyQuantity && !seen.has(i)) counts[i]=opt.legacyQuantity(entry); });
       roster.entries.push(entry);
-      if (form.house || opts.some((o,i) => o.house && counts[i] > 0)) roster.houseRequired = true;
+      const sources = new Set([stageOf(section), stageOf(form)]);
+      if (section.expansion) roster.usesExpansions = true;
+      for (const [i,opt] of opts.entries()) {
+        if (!counts[i]) continue;
+        sources.add(stageOf(opt));
+        if (opt.expansion) roster.usesExpansions = true;
+      }
+      entry.extraStages = stageNames.filter(stage=>stage!==baseStage && sources.has(stage));
+      for (const stage of entry.extraStages) stages.add(stage);
     }
-    roster.houseRules = roster.houseRequired || raw.houseRules === true;
+    roster.stages = stageNames.filter(stage=>stages.has(stage));
+    roster.showExpansions = roster.usesExpansions || (raw.showExpansions ?? raw.houseRules) === true || Boolean(baseStage && roster.hasExpansions);
     for (const entry of roster.entries) {
       entry.total = entryCost(entry, roster);
       if (!Number.isSafeInteger(entry.total)) throw new Error(t("Не удалось рассчитать стоимость ") + entry.name);
@@ -155,9 +172,13 @@ const Roster = (() => {
   }
   function portable(raw, roster) {
     const copy = structuredClone(raw);
-    if (roster.houseRules) copy.houseRules = true;
+    delete copy.houseRules;
+    if (roster.showExpansions && !ARMY_INDEX[raw.army].stage) copy.showExpansions = true;
+    else delete copy.showExpansions;
+    if (roster.stages.length) copy.stages = [...roster.stages];
+    else delete copy.stages;
     for (const [i,entry] of roster.entries.entries()) {
-      const omitted = new Set(options(entry.form).filter((o,j) => o.house && !entry.counts[j]).map(o=>o.name));
+      const omitted = new Set(options(entry.form).filter((o,j) => o.expansion && !entry.counts[j]).map(o=>o.name));
       copy.entries[i].choices = copy.entries[i].choices.filter(([name])=>!omitted.has(name));
     }
     return copy;
@@ -176,7 +197,7 @@ const Roster = (() => {
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];
     const lines = [displayTitle(raw), info.title, roster.total + " / " + raw.budget + t(" очк."), ""];
-    if (roster.houseRules) lines.splice(2, 0, t("Хоумрулс"));
+    if (roster.stages.length) lines.splice(2, 0, roster.stages.join(" · "));
     for (const [i, copies] of roster.groups.entries()) {
       const entry = copies[0];
       lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
@@ -185,10 +206,10 @@ const Roster = (() => {
     if (roster.pool) lines.push(roster.pool, "");
     const warnings = problems(roster);
     if (warnings.length) lines.push(t("Замечания к ростеру"), ...warnings, "");
-    lines.push((info.stage || (info.house ? info.title : "NetEA Tournament Pack")) + " · " + info.date, info.url);
+    lines.push((info.stage ? info.title : "NetEA Tournament Pack") + " · " + info.date, info.url);
     const sources = roster.entries.flatMap(e => [e.form.sourceUrl, ...options(e.form).filter((o,i) => e.counts[i]).map(o => o.sourceUrl)]);
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, explicitWeapons, titanLegionCost, uuid};
+  return {stageNames, stageOf, displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, explicitWeapons, titanLegionCost, uuid};
 })();

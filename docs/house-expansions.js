@@ -25,8 +25,8 @@
     ["Incisor-pattern Melta Lance",25],["Volkite Eradicator",25],["Apocalypse Missile Launcher",25]];
   const battleGuns=[["Conversion Beam Extirpator",50],["Graviton Ruinator",50],["Volkite Destructor",50]];
   function nativeCards(e,sourceSection){
-    const data=nativeResolve({...e,section:sourceSection,counts:e.counts.map((q,i)=>e.form.options[i].house?0:q)});
-    const usesWeapons=e.form.options.some((o,i)=>o.house&&e.counts[i]);
+    const data=nativeResolve({...e,section:sourceSection,counts:e.counts.map((q,i)=>e.form.options[i].expansion?0:q)});
+    const usesWeapons=e.form.options.some((o,i)=>o.expansion&&e.counts[i]);
     return {...data,units:[],profiles:data.units.map(n=>nativeProfiles.get(n)).filter(Boolean),
       rules:usesWeapons?ruleSets[titans]:[]};
   }
@@ -37,7 +37,7 @@
       const additions=[...scoutGuns,...(isBattle?battleGuns:[]),...(f.name==="Warlord"?[["Arioch Power Claw",25]]:[])];
       for(const [name,cost] of additions) {
         if(f.options.some(o=>o.group===mount&&o.weapon===name))continue;
-        f.options.push(option(mount+" · "+name,cost,qty,{}, {equipment:true,weapon:name,group:mount,groupMin:qty,groupMax:qty,house:true,sourceUrl:url(titans)}));
+        f.options.push(option(mount+" · "+name,cost,qty,{}, {equipment:true,weapon:name,group:mount,groupMin:qty,groupMax:qty,expansion:"Developmental",sourceUrl:url(titans)}));
       }
     }
     f.reference=e=>nativeCards(e,isBattle?battle.name:scouts.name);
@@ -79,18 +79,18 @@
   function alliedNative(original) {
     const opts=original.options.filter(o=>o.name!=="Legate");
     const sourceSection=battle.forms.includes(original)?battle.name:scouts.name;
-    return {...original,options:opts,house:true,sourceUrl:ARMY_INDEX[legion].url,
+    return {...original,options:opts,sourceUrl:ARMY_INDEX[legion].url,
       composition:e=>fleet.composition({...e,section:sourceSection}),
       reference:e=>nativeCards(e,sourceSection)};
   }
   function addSection(a,name,forms,countsAs,source) {
     for(const f of forms)f.countsAs=countsAs;
-    a.sections.push({...section(name,forms),house:true,sourceUrl:source});
+    a.sections.push({...section(name,forms),expansion:"Developmental",sourceUrl:source});
   }
   for (const [slug,a] of ARMIES) {
     const title=ARMY_INDEX[slug].title;
     if(/^(Space Marine|Imperial Guard|Inquisition|Adeptus Mechanicus|Chaos Cultist|Chaos Space Marine) – /.test(title))
-      REFERENCE_DATA.armies[slug].houseRules=["house-titan-availability"];
+      REFERENCE_DATA.armies[slug].expansionRules=["house-titan-availability"];
     if(!/^(Space Marine|Imperial Guard|Inquisition|Adeptus Mechanicus) – /.test(title))continue;
     const naval=a.sections.find(s=>s.name.includes("Imperial Navy"));
     const navyCounts=naval?.name || (slug===legion?"Support Formations":["house-house-raven","house-armoury-world"].includes(slug)?"Imperial Navy Aircraft":null);

@@ -90,9 +90,8 @@ const RosterReport = (() => {
     const full = prefs.detail === "full";
     const price = total => withCosts ? " — "+points(total) : "";
     line("h1",Roster.displayTitle(raw));
-    line("p",[info.title,info.stage,info.stage && info.date].filter(Boolean).join(" · "));
+    line("p",[info.title,...roster.stages,info.stage && info.date].filter(Boolean).join(" · "));
     if (withCosts) line("p",roster.total+" / "+points(raw.budget));
-    if (roster.houseRules) line("p",t("Хоумрулс"));
     if (full) {
       line("small",t("Стратегия армии ")+data.army.strategy);
       original(data.army.initiativeText);
@@ -165,8 +164,8 @@ const RosterReport = (() => {
     }
     if (prefs.references) {
       line("h2",t("Источники"));
-      link(info.stage ? info.stage+" · "+info.title : info.house ? info.title : "NetEA Tournament Pack",info.url);
-      if (info.stage) link(info.date+" · "+info.document, data.army.pdf);
+      link(info.stage ? info.stage+" · "+info.title : "NetEA Tournament Pack",info.url);
+      if (info.document) link(info.date+" · "+info.document, data.army.pdf);
       const sources = new Set(roster.entries.flatMap(e=>[e.form.sourceUrl,...Roster.options(e.form).filter((o,i)=>e.counts[i]).map(o=>o.sourceUrl)]));
       for (const url of sources) if (url && url !== info.url) link(t("Источник"),url);
     }

@@ -12,8 +12,7 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
     const menu=page.locator("#army-options");
     await menu.locator(".category-heading").first().waitFor();
     const headings=await menu.locator(".category-heading").allTextContents();
-    assert.deepEqual(headings.slice(0,3),["NetEA Tournament Pack","Developmental","Experimental"]);
-    assert.equal(headings.length,4);
+    assert.deepEqual(headings,["NetEA Tournament Pack","Developmental","Experimental"]);
     const counts=await menu.evaluate(node=>{
       const bins=[];
       for (const child of node.children) {
@@ -22,15 +21,20 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
       }
       return bins;
     });
-    assert.deepEqual(counts,[34,13,18,7]);
+    assert.deepEqual(counts,[34,19,19]);
     await page.fill("#army-search","Experimental");
-    assert.equal(await menu.locator("[data-army]").count(),18);
+    assert.equal(await menu.locator("[data-army]").count(),19);
+    assert.equal(await menu.locator('[data-army="house-relic-detachment"]').count(),1);
+    assert.equal(await menu.locator('[data-army="house-relic-tank-company"]').count(),0);
+    await page.fill("#army-search","Developmental");
+    assert.equal(await menu.locator('[data-army^="house-"]').count(),6);
+    assert.equal(await menu.locator('[data-army="house-relic-tank-company"]').count(),1);
     await page.fill("#army-search","2.31b");
     assert.match(await menu.locator("[data-army]").innerText(),/2\.31b Beta/);
     await page.fill("#army-search","Fir Iolarion");
     await menu.locator("[data-army]").click();
     assert.match(await page.locator("#faction").innerText(),/experimental/i);
-    assert.ok(await page.locator("#house-label").isHidden());
+    assert.equal(await page.locator("#house-label").innerText(),"Experimental");
     await page.locator('[data-act="add"][data-section="1"][data-form="0"]').click();
     await page.locator('[data-act="close"].primary').click();
     assert.match(await page.locator("#checks").textContent(),/Battle Titan Weapons/);
@@ -45,16 +49,16 @@ const url = process.argv[2] || "http://127.0.0.1:8000/";
           Roster.add(raw,s.name,form);
         }
         const data=Roster.decode(raw);
-        if(data.houseRules)throw new Error(slug+" should not enable house rules");
+        if(!data.stages.includes(info.stage))throw new Error(slug+" missing stage");
         const memo=RosterReference.collect(data);
         if(!memo.units.length||!memo.ruleIds.length) throw new Error(slug+" memo");
         const report=RosterReport.html(RosterReport.build(raw,data,RosterReport.defaults),RosterReport.defaults);
-        if(!report.includes(info.stage)||!report.includes("unit-stats")||report.includes("[object Object]"))throw new Error(slug+" export");
+        if(!report.includes(info.stage)||!report.includes("unit-stats")||/\[object Object\]|undefined|House rules/.test(report))throw new Error(slug+" export");
         reports++;
       }
       return reports;
     });
-    assert.equal(tested,31);
+    assert.equal(tested,38);
     await page.locator('[data-act="export"]').click();
     const download=page.waitForEvent("download");
     await page.locator('[data-act="pdf"]').click();

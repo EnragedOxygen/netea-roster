@@ -22,7 +22,7 @@
       case "Land Raiders": return [option("Additional Land Raider",50,4,{[raider(key)]:1})];
       case "Vindicators": return bulk("Vindicators",["Vindicator"],2,50,2,75);
       case "Land Speeders": return bulk("Land Speeders",speeders,key==="vanguard-company"?4:2,50,2,75).map(o=>
-        key==="heavy-assault-company"?{...o,note:"Relic Detachment 1.13 · 50 points each, 75 points per pair",sourceUrl:HouseLists.url("relic-detachment")}:o);
+        key==="heavy-assault-company"?{...o,sourceArmy:"house-relic-detachment",note:"Relic Detachment 1.13 · 50 points each, 75 points per pair",sourceUrl:HouseLists.url("relic-detachment")}:o);
       case "Bikes": return bulk("Bikes",["Bike"],4,50,2,75);
       case "Predators": return picks("Predators",predators,0,3,[50,50],0,"Additional ");
       case "Tarantula Battery": return bulk(label,["Tarantula Platform","Hyperios Platform"],4,25,4,75);

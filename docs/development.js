@@ -658,7 +658,7 @@
     F("Promenade",200,"5 Harlequin Jet Bike",[l]);F("Mimic",250,"6 Mime",[o("Master Mime",50),t]);F("Animation",250,"3 Harlequin Wraithlord");
     for (const slug of ["eldar-biel-tan","dark-eldar"]) {
       const host=ARMIES.get(slug);
-      for(const s of host.sections.filter(s=>!s.house)) {
+      for(const s of host.sections.filter(s=>!s.expansion)) {
         S(ARMY_INDEX[slug].title+" · "+s.name);
         allied(slug,s,f=>!["Phantom","Revenants","Warlock"].includes(f.name));
       }
@@ -751,7 +751,7 @@
     const possession="Greater Daemon Possession";
     const template=ARMIES.get("chaos-space-marine-black-legion").sections.find(s=>s.forms.some(f=>f.ttlClass));
     for (const original of template.forms) {
-      const {house,countsAs,...form}=original;
+      const {countsAs,...form}=original;
       form.options=Roster.options(original).map(opt=>opt.equipment?{...opt,initial:0,legacyQuantity:undefined}:opt);
       const isBattle=["Emperor","Warlord","Reaver"].includes(form.ttlClass);
       form.reference=e=>{
@@ -1186,7 +1186,7 @@
     rules(r=>sum(r.entries,"Skitarii Alpha")>Math.floor(r.budget/500)&&"Skitarii Alpha · 1 per 500 points");
     for (const f of forms()) kits(f,"Ark Mechanicus",[["Pinpoint Attack",[0]],["Orbital Bombardment",[1]]],true);
     air("Cataphractii Allies");
-    for(const slug of ["adeptus-mechanicus-skitarii-legion","adeptus-mechanicus-titan-legion"])for(const s of ARMIES.get(slug).sections.slice(0,2))allied(slug,s,f=>f.name!=="Majoris",x=>/^(Magos|Legate)$/.test(x.name)||x.house);
+    for(const slug of ["adeptus-mechanicus-skitarii-legion","adeptus-mechanicus-titan-legion"])for(const s of ARMIES.get(slug).sections.slice(0,2))allied(slug,s,f=>f.name!=="Majoris",x=>/^(Magos|Legate)$/.test(x.name)||x.expansion);
     section.note="≤ 1/3 · 0–1 Skitarii formation and 0–1 Collegia Titanica formation";
     for (const [ally,label] of [["adeptus-mechanicus-skitarii-legion","Skitarii"],["adeptus-mechanicus-titan-legion","Collegia Titanica"]]) {
       rules(r=>r.entries.filter(e=>e.form.ally===ally).length>1&&label+" · 0–1 allied formation");

@@ -29,7 +29,7 @@ const RosterShare = (() => {
     return name;
   }
   function encode(raw,roster) {
-    const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),roster.houseRules?1:0];
+    const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),roster.showExpansions?1:0];
     const rows=[header.join(".")], seen=new Map();
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
@@ -59,9 +59,9 @@ const RosterShare = (() => {
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
     if (rows.length>3000 || fields.length!==5 || !["0","1"].includes(fields[4])) throw invalid();
-    const [army,budget,revision,title,house]=fields;
+    const [army,budget,revision,title,expansions]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
-      ...(house==="1"?{houseRules:true}:{}),entries:[]};
+      ...(expansions==="1"?{showExpansions:true}:{}),entries:[]};
     for (const row of rows) {
       if (!row.includes(".")) {
         const original=item.entries[number(row)];

@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {runInContext, createContext} from "node:vm";
 
 const dist = new URL("../docs/", import.meta.url);
-const context = createContext({navigator:{language:"ru-RU"},TextEncoder,TextDecoder,atob,btoa});
+const context = createContext({navigator:{language:"ru-RU"},structuredClone,TextEncoder,TextDecoder,atob,btoa});
 const html = readFileSync(new URL("index.html", dist), "utf8");
 for (const [, file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   const src = new URL(file, dist);
@@ -25,7 +25,7 @@ const publishedLink="#r1=10c.3uw.MjAyNi0wMi0wNA.0KLQtdGB0YIg8J-Qv--4jw.1~mp.xd.7
 const linked=RosterShare.decode(publishedLink);
 assert.equal(linked.title,"Тест 🐿️");
 assert.equal(linked.budget,5000);
-assert.equal(linked.houseRules,true);
+assert.equal(linked.showExpansions,true);
 assert.equal(linked.entries[0].customName,"Рота; №1");
 assert.equal(linked.entries[0].description,"Опции: . ~ , ! #");
 assert.deepEqual(linked.entries[0],linked.entries[2]);
@@ -65,6 +65,8 @@ for (const [slug, army] of ARMIES) {
       const shared = openLink(RosterShare.encode(base,roster));
       assert.deepEqual(shared.entries[0].counts,roster.entries[0].counts,form.name);
       assert.equal(shared.total,roster.total);
+      assert.deepEqual(shared.stages,roster.stages);
+      assert.deepEqual(Roster.decode(Roster.portable(base,roster)).stages,roster.stages);
       const imported = Roster.decode(JSON.parse(JSON.stringify(base)));
       assert.equal(imported.total, roster.total);
       assert.equal(Roster.startingCost(form, section.name, base.budget), roster.total);
@@ -104,13 +106,13 @@ function build(slug, entries, budget = 3000) {
   return {total:roster.total, problems:Roster.problems(roster), text:Roster.format(raw, roster), memo:RosterReference.collect(roster)};
 }
 
-// Draft lists have their own revisions, pricing and validation independent of house mode.
-for (const [stage, count] of [["Developmental",13],["Experimental",18]]) {
+// The list sets a minimum stage. Expansions can add another stage but cannot remove it.
+for (const stage of ["Developmental","Experimental"]) {
   const slugs = Object.keys(ARMY_INDEX).filter(slug=>ARMY_INDEX[slug].stage===stage);
-  assert.equal(slugs.length,count);
+  assert.equal(slugs.length,19);
   for (const slug of slugs) {
     const raw=Roster.create(slug);
-    assert.ok(!Roster.decode(raw).houseRules);
+    assert.deepEqual([...Roster.decode(raw).stages],[stage]);
     const source=REFERENCE_DATA.armies[slug];
     assert.ok(source.rules.length>0);
     assert.match(source.pdf,/^https:\/\//);
@@ -202,7 +204,7 @@ for (const [slug,army] of ARMIES) for (const section of army.sections) for (cons
   assert.ok(fresh.messages.length,slug+"/"+form.name);
   assert.ok(fresh.form.options.every((o,i)=>!o.equipment || !fresh.counts[i]));
   // Lists added after manual loadouts never shipped links with implied equipment.
-  if (ARMY_INDEX[slug].stage) {
+  if (slug.startsWith("netea-")) {
     item.choices=[];
     assert.ok(Roster.decode(raw).entries[0].messages.length,slug+"/"+form.name);
     continue;
@@ -270,14 +272,14 @@ const reaverK = "Ravager · Chaos Reaver Titan", pair = "Feral Warhound · Chaos
 const forgelord = "Forgelord · Chaos Warlord Titan", painlord = "Painlord · Chaos Warlord Titan";
 const ttlSections = [...ARMIES].filter(([,army])=>army.sections.some(s=>s.name===ttl));
 assert.equal(ttlSections.length,6);
-assert.ok(ttlSections.every(([slug,army])=>slug.startsWith("chaos-") && army.sections.find(s=>s.name===ttl).house));
+assert.ok(ttlSections.every(([slug,army])=>slug.startsWith("chaos-") && army.sections.find(s=>s.name===ttl).expansion==="Developmental"));
 const ecTitans = ARMIES.get(children).sections.find(s=>s.name===ttl).forms;
 assert.ok(ecTitans.every(f=>["Chaos Undivided","Slaanesh"].includes(f.ttlMark)));
 assert.equal(Roster.formFor(children,ttl,reaverK),undefined);
 assert.equal(Roster.formFor(black,ttl,pair.replace(" Pair","")),undefined);
 const allied = Roster.create(black);
 Roster.add(allied,ttl,Roster.formFor(black,ttl,reaverK));
-assert.ok(Roster.decode({...allied,houseRules:false}).houseRequired);
+assert.deepEqual([...Roster.decode({...allied,houseRules:false}).stages],["Developmental"]);
 assert.throws(()=>Roster.decode({...allied,army:children}));
 // These cases test marks, upgrades and allied caps using explicitly equipped Titans.
 function equipped(army,entries,budget) {
@@ -344,9 +346,17 @@ assert.equal(equipped(children,[[painlord,exclusive]]).problems.length,0);
 const emperorCard=equipped(black,[[lord,{"Head 1 · Void Head":1}]]).memo.units[0];
 assert.ok(emperorCard.notes.some(s=>s.includes("Void Shields: 9")));
 assert.ok(emperorCard.abilities.includes("Inspiring") && !emperorCard.abilities.includes("Supreme Commander"));
-assert.equal(Object.values(ARMY_INDEX).filter(a=>a.house).length,7);
-assert.equal(Roster.decode(Roster.create(codex)).houseRules,false);
-assert.equal(Roster.decode({...Roster.create("house-viorla-tau"),houseRules:false}).houseRequired,true);
+assert.equal(Object.values(ARMY_INDEX).filter(a=>!a.stage).length,34);
+for (const key of ["house-raven","armoury-world","heavy-assault-company","relic-tank-company","vanguard-company","viorla-tau","relic-detachment"]) {
+  const raw=Roster.create("house-"+key);
+  const expected=key==="relic-detachment"?"Experimental":"Developmental";
+  for (const houseRules of [true,false]) {
+    const restored=Roster.decode({...raw,houseRules,stages:["spoof"]});
+    assert.deepEqual([...restored.stages],[expected]);
+    assert.deepEqual([...openLink(RosterShare.encode(raw,restored)).stages],[expected]);
+  }
+}
+assert.deepEqual([...Roster.decode({...Roster.create(codex),houseRules:true,stages:["Experimental"]}).stages],[]);
 const tauCore = build("house-viorla-tau",[["Fire Warrior Breacher Cadre",{"6 Fire Warriors and 3 Devilfish":1}],["Heavy Battlesuit formation"],["Manta Dropship"]]);
 assert.equal(tauCore.total,1175);
 assert.equal(tauCore.problems.length,0);
@@ -360,24 +370,52 @@ assert.equal(build("house-vanguard-company",[["Tactical"]]).total,175);
 const heavyTactical=build("house-heavy-assault-company",[["Tactical",{"Additional Land Speeder (Melta config)":1,"Additional Land Speeder (Plasma config)":1}]]);
 assert.equal(heavyTactical.total,250);
 assert.ok(heavyTactical.memo.units.some(p=>p.name==="Land Speeder (Plasma config)"));
+const mixed=Roster.create("house-heavy-assault-company");
+const marineSection="Space Marine Detachments";
+const heavyEntry=Roster.add(mixed,marineSection,Roster.formFor(mixed.army,marineSection,"Tactical"));
+const borrowed=heavyEntry.choices.find(c=>c[0]==="Additional Land Speeder (Melta config)");
+assert.deepEqual([...Roster.decode(mixed).stages],["Developmental"]);
+borrowed[1]=2;
+const withSpeeders=Roster.decode(mixed);
+assert.deepEqual([...withSpeeders.stages],["Developmental","Experimental"]);
+assert.deepEqual([...withSpeeders.entries[0].extraStages],["Experimental"]);
+assert.deepEqual(openLink(RosterShare.encode(mixed,withSpeeders)).stages,withSpeeders.stages);
+assert.deepEqual(Roster.portable(mixed,withSpeeders).stages,withSpeeders.stages);
+assert.match(Roster.format(mixed,withSpeeders),/Developmental · Experimental/);
+borrowed[1]=0;
+assert.deepEqual([...Roster.decode(mixed).stages],["Developmental"]);
+const relic=Roster.create("house-relic-detachment");
+const titanExpansion=ARMIES.get(relic.army).sections.find(s=>s.expansion);
+Roster.add(relic,titanExpansion.name,titanExpansion.forms[0]);
+assert.deepEqual([...Roster.decode(relic).stages],["Developmental","Experimental"]);
 assert.equal(build("house-armoury-world",[["Infantry Company",{"Arvus Lighter":1}]]).total,225);
 const airForm=Roster.formFor(codex,"Imperial Navy expansion","Lightning Squadron");
 const official=Roster.create(codex,"Navy",500);
 const airEntry=Roster.add(official,"Imperial Navy expansion",airForm);
 airEntry.choices.find(c=>c[0]==="Wing Bombs")[1]=1;
 const airRoster=Roster.decode({...official,houseRules:false});
-assert.ok(airRoster.houseRequired);
+assert.ok(airRoster.usesExpansions && airRoster.showExpansions);
+assert.deepEqual([...airRoster.stages],["Developmental"]);
 assert.equal(airRoster.total,200);
 assert.ok(airRoster.messages.length); // The expansion spends points from the same allied allowance.
-assert.ok(Roster.format(official,airRoster).includes("House rules"));
+assert.match(Roster.format(official,airRoster),/Developmental/);
+assert.doesNotMatch(Roster.format(official,airRoster),/House rules/);
+const oldExpansion={...official,houseRules:true,stages:["Experimental"]};
+const oldDecoded=Roster.decode(oldExpansion);
+assert.equal(oldDecoded.showExpansions,true);
+assert.deepEqual([...oldDecoded.stages],["Developmental"]);
+assert.equal(Roster.portable(oldExpansion,oldDecoded).houseRules,undefined);
+assert.deepEqual([...Roster.decode({...oldExpansion,entries:[]}).stages],[]);
 assert.ok(RosterReference.collect(airRoster).units.some(p=>p.name==="Lightning Fighter"));
 assert.equal(Roster.formFor("ork-war-horde","Imperial Navy expansion","Lightning Squadron"),undefined);
 const legion=Roster.create("adeptus-mechanicus-titan-legion");
 const titanSection=ARMIES.get(legion.army).sections[0];
 const titan=Roster.add(legion,titanSection.name,titanSection.forms.find(f=>f.name==="Reaver"));
-assert.equal(Roster.decode(legion).houseRules,false);
+assert.deepEqual([...Roster.decode(legion).stages],[]);
 titan.choices.find(c=>c[0]==="Руки · Graviton Ruinator")[1]=1;
-assert.ok(Roster.decode(legion).houseRequired);
+assert.deepEqual([...Roster.decode(legion).stages],["Developmental"]);
+titan.choices.find(c=>c[0]==="Руки · Graviton Ruinator")[1]=0;
+assert.deepEqual([...Roster.decode(legion).stages],[]);
 for (const [slug, army] of ARMIES) {
   for (const section of army.sections) {
     for (const form of section.forms) {

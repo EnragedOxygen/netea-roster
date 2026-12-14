@@ -47,7 +47,7 @@ const RosterReference = (() => {
       });
     }
     return {army, initiative, units: [...new Set([...cards(units), ...extraProfiles.values()])], optional: cards(optional),
-      ruleIds:[...new Set([...army.rules, ...(roster.houseRules ? army.houseRules || [] : []), ...extraRules])]};
+      ruleIds:[...new Set([...army.rules, ...(roster.usesExpansions ? army.expansionRules || [] : []), ...extraRules])]};
   }
 
   const statLabels = [["speed","Speed"],["armour","Armour"],["cc","CC"],["ff","FF"]];
@@ -100,9 +100,9 @@ const RosterReference = (() => {
     container.innerHTML = '<div class="ref-meta"><span>' + t("Стратегия армии ") + '<b>' + data.army.strategy + '</b></span>' +
       '<a href="' + esc(data.army.pdf) +
       '" target="_blank" rel="noopener">' + (ARMY_INDEX[roster.army].document ? t("Армейский лист")+" "+ARMY_INDEX[roster.army].document :
-        t(ARMY_INDEX[roster.army].house ? "Армейский лист" : "Армейский лист PDF")) + '</a></div>' + selections +
+        t(ARMY_INDEX[roster.army].stage ? "Армейский лист" : "Армейский лист PDF")) + '</a></div>' + selections +
       details("rules", t("Спецправила листа · ") + data.ruleIds.length, original(data.army.ruleIntro) + rules, "ref-section") +
-      (roster.houseRules ? '<div class="ref-meta"><a href="https://drive.google.com/open?id=1OOo5MZ3fwBhy8X9N22kxdJ0fBZHSenmW" target="_blank" rel="noopener">Homerules 1.03 ↗</a><a href="https://drive.google.com/open?id=1icyjQMG_WjaHl8hb8-2fNtJUc8YYChYS" target="_blank" rel="noopener">Mission pack ↗</a></div>' : '');
+      (roster.usesExpansions ? '<div class="ref-meta"><a href="https://drive.google.com/open?id=1OOo5MZ3fwBhy8X9N22kxdJ0fBZHSenmW" target="_blank" rel="noopener">Expansion rules 1.03 ↗</a><a href="https://drive.google.com/open?id=1icyjQMG_WjaHl8hb8-2fNtJUc8YYChYS" target="_blank" rel="noopener">Mission pack ↗</a></div>' : '');
     // Cross-references in source passages are relative to the official army page.
     for (const link of container.querySelectorAll(".ref-original a[href]")) {
       link.href = new URL(link.getAttribute("href"), source).href;

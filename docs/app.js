@@ -7,6 +7,9 @@
   const num = val => val.toLocaleString(I18n.language);
   const point = val => num(val) + t(" очк.");
   const rosterName = Roster.displayTitle;
+  const categories = ["NetEA Tournament Pack", ...Roster.stageNames];
+  const badges = stages => (stages || []).map(stage =>
+    '<span class="stage-badge category-' + categories.indexOf(stage) + '">' + esc(stage) + '</span>').join(" ");
   const signed = n => (n > 0 ? "+" : "") + point(n);
   const date = str => new Intl.DateTimeFormat(I18n.language, {year:"numeric", month:"2-digit", day:"2-digit", timeZone:"UTC"}).format(new Date(str));
   const prefix = "netea.workshop.v2.roster.";
@@ -235,9 +238,9 @@
     $("faction").textContent = [group, info.stage].filter(Boolean).join(" · ");
     $("army-name").textContent = name;
     $("army-source").href = info.url;
-    $("edition").textContent = t("Редакция армейского листа · ") + (info.house || info.stage ? info.date : date(info.date));
+    $("edition").textContent = t("Редакция армейского листа · ") + (info.stage ? info.date : date(info.date));
     $("section-filter").innerHTML = '<option value="">' + t("Все разделы") + '</option>' + army.sections.map((s, i) =>
-      (!s.house || roster.houseRules) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
+      (!s.expansion || roster.showExpansions) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
     $("section-filter").value = sectionFilter;
     renderCatalogue();
     renderSheet(roster);
@@ -246,7 +249,7 @@
     const army = ARMIES.get(raw.army);
     const output = [];
     army.sections.forEach((section, si) => {
-      if (section.house && !roster.houseRules) return;
+      if (section.expansion && !roster.showExpansions) return;
       if (sectionFilter !== "" && sectionFilter !== String(si)) return;
       const rows = [];
       section.forms.forEach((form, fi) => {
@@ -258,7 +261,7 @@
           '" data-form="' + fi + '" aria-label="' + t("Добавить ") + esc(form.name) + '">+</button></div>');
       });
       if (!rows.length) return;
-      output.push('<div class="catalog-group"><h3>' + esc(section.name) + '</h3>' +
+      output.push('<div class="catalog-group"><h3>' + esc(section.name) + (section.expansion ? " · " + esc(section.expansion) : "") + '</h3>' +
         (section.sourceUrl ? '<a href="' + esc(section.sourceUrl) + '" target="_blank" rel="noopener">' + t("Источник") + ' ↗</a>' : '') + '<span>' + rows.length + '</span></div>');
       if (section.note) output.push('<p class="group-note">' + esc(catalogueText(section.note)) + '</p>');
       output.push(...rows);
@@ -272,9 +275,9 @@
   }
   function renderSheet(decoded = Roster.decode(raw)) {
     roster = decoded;
-    if (roster.houseRequired) raw.houseRules = true;
-    $("house-label").hidden = !roster.houseRules;
-    $("house-label").textContent = t("Хоумрулс");
+    if (roster.usesExpansions) raw.showExpansions = true;
+    $("house-label").hidden = !roster.stages.length;
+    $("house-label").innerHTML = badges(roster.stages);
     document.querySelector(".sheet-top h2").textContent = rosterName(raw);
     $("save-roster").disabled = library.has(raw.id) && !hasEdits;
     const remaining = raw.budget - roster.total;
@@ -293,7 +296,7 @@
         const remove = (copies.length > 1 ? t("Удалить одну копию ") : t("Удалить формацию ")) + entry.name;
         return '<div class="roster-row"><span class="row-id">' + String(i+1).padStart(2,"0") +
           '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '" title="' + esc(edit) + '"><span class="form-name">' +
-          esc(Roster.groupName(copies)) + '</span><div class="units">' + esc(Roster.composition(entry, roster)) + '</div></button><span class="form-points" title="' +
+          esc(Roster.groupName(copies)) + '</span> ' + badges(entry.extraStages) + '<div class="units">' + esc(Roster.composition(entry, roster)) + '</div></button><span class="form-points" title="' +
           copies.length + ' × ' + point(entry.total) + '">' + num(entry.total * copies.length) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
           '" aria-label="' + esc(edit) + '" title="' + esc(edit) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
           esc(entry.id) + '" data-parent-option="' + (entry.parentOption ?? "") + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
@@ -312,7 +315,7 @@
   function armies(newRoster = false) {
     open(newRoster ? "new" : "armies", newRoster ? t("Армия нового ростера") : t("Выбор армии"),
       '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="' + t("Найти армию") + '" placeholder="' + t("Найти армию…") + '"></label>' +
-      '<label class="house-check"><input id="new-house" type="checkbox">' + t("Хоумрулс для официального листа") + '</label><div id="army-options"></div>');
+      '<label class="house-check"><input id="new-house" type="checkbox">' + t("Показать дополнения к официальным листам") + '</label><div id="army-options"></div>');
     $("army-search").value = picker.query;
     filterArmies(picker.query);
     dialog.scrollTop = picker.top;
@@ -323,8 +326,7 @@
   function filterArmies(value) {
     let last = "";
     const html = [];
-    const categories = ["NetEA Tournament Pack", "Developmental", "Experimental", t("Хоумрульные армейские листы")];
-    const order = info => info.house ? 3 : info.stage === "Experimental" ? 2 : info.stage === "Developmental" ? 1 : 0;
+    const order = info => info.stage ? categories.indexOf(info.stage) : 0;
     const searchable = text => text.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f'’‘´]/g,"");
     const query = searchable(value.trim());
     let active = -1;
@@ -350,7 +352,9 @@
     const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
       const result = Roster.decode(item);
       return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
-        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + (result.houseRules ? t("Хоумрулс") + ' · ' : '') + (ARMY_INDEX[item.army].stage ? ARMY_INDEX[item.army].stage+' · ' : '') + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        '"><span><strong>' + esc(rosterName(item)) + '</strong>' +
+        (result.stages.length ? '<span class="stage-labels">' + badges(result.stages) + '</span>' : '') +
+        '<span class="subtle">' + esc(ARMY_INDEX[item.army].title) + ' · ' +
         num(result.total) + ' / ' + point(item.budget) + '</span></span>' + armyPreview(item.army) +
         '</button><button class="text-btn danger" data-act="remove-roster" data-id="' +
         esc(item.id) + '">' + t("Удалить") + '</button></div>';
@@ -362,9 +366,13 @@
   function settings() {
     open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
-      raw.budget + '"></label><label class="house-check"><input id="house-mode" type="checkbox"' +
-      (roster.houseRules ? ' checked' : '') + (roster.houseRequired ? ' disabled' : '') + '>' + t("Хоумрулс") + '</label>' +
-      (roster.houseRequired ? '<p class="subtle">' + t(ARMY_INDEX[raw.army].house ? "Этот армейский лист использует хоумрулс." : "Чтобы отключить хоумрулс, уберите формации и улучшения из дополнений.") + '</p>' : '') +
+      raw.budget + '"></label>' +
+      (roster.hasExpansions && !ARMY_INDEX[raw.army].stage ?
+        '<label class="house-check"><input id="house-mode" type="checkbox"' +
+        (roster.showExpansions ? ' checked' : '') + (roster.usesExpansions ? ' disabled' : '') + '>' +
+        t("Показать дополнительные формации и улучшения") + '</label>' +
+        '<p class="subtle">' + t(roster.usesExpansions ? "Чтобы скрыть дополнения, уберите их формации и улучшения из ростера." :
+          "Пометка появится, когда вы добавите формацию или улучшение из дополнения.") + '</p>' : '') +
       '<button class="primary">' + t("Применить") + '</button></form>');
   }
   function editor(id, keep = false) {
@@ -380,7 +388,7 @@
       mounts.get(opt.group).push(i);
     });
     const rows = opts.map((opt, i) => {
-      if (opt.hidden || (opt.house && !roster.houseRules)) return "";
+      if (opt.hidden || (opt.expansion && !roster.showExpansions)) return "";
       if (opt.conditional && !opt.mountChoice && !e.counts[i] && !Roster.maximum(opt,e,roster)) return "";
       if (opt.mountChoice) {
         const indices = mounts.get(opt.group);
@@ -405,7 +413,7 @@
       const curCost = Roster.optionCost(opt, qty, e, roster);
       const label = opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
         opt.cost ? signed(opt.cost) + (max > 1 ? t(" / шт.") : "") : t("Без доплаты");
-      const facts = [label, opt.house && t("Хоумрулс"), catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
+      const facts = [label, Roster.stageOf(opt), catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
       return '<div class="edit-row"><div><div class="form-name">' + name + '</div><div class="subtle">' + facts +
         '</div></div><div class="qty"><button data-act="minus" data-opt="' + i + '" aria-label="' + t("Убрать ") + name + '"' +
         (qty <= min ? ' disabled' : '') + '>−</button><input class="amount-input" type="number" step="' + step + '" min="' + min +
@@ -523,13 +531,13 @@
     if (act === "choose") {
       navigate("builder");
       const slug = button.dataset.army;
-      const enableHouse = $("new-house").checked;
+      const enableExpansions = $("new-house").checked;
       if (modal !== "new" && slug === raw.army) close();
       else {
         const saved = modal !== "new" && [...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0];
         switchTo(saved || Roster.create(slug));
       }
-      if (enableHouse && !ARMY_INDEX[slug].stage && !roster.houseRules) { raw.houseRules = true; hasEdits = true; renderAll(); }
+      if (enableExpansions && roster.hasExpansions && !roster.showExpansions) { raw.showExpansions = true; hasEdits = true; renderAll(); }
     }
     if (act === "add") {
       const section = ARMIES.get(raw.army).sections[Number(button.dataset.section)], form = section.forms[Number(button.dataset.form)];
@@ -654,8 +662,8 @@
     const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
     if (!Number.isSafeInteger(budget) || budget <= 0) return;
     raw.title = title; raw.budget = budget;
-    raw.houseRules = roster.houseRequired || $("house-mode").checked;
-    if (!raw.houseRules && ARMIES.get(raw.army).sections[sectionFilter]?.house) sectionFilter = "";
+    if ($("house-mode")) raw.showExpansions = roster.usesExpansions || $("house-mode").checked;
+    if ($("house-mode") && !raw.showExpansions && ARMIES.get(raw.army).sections[sectionFilter]?.expansion) sectionFilter = "";
     if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
     hasEdits = true; renderAll(); close();
   });

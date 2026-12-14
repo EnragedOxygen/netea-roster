@@ -48,7 +48,7 @@ const HouseLists = (() => {
     return bag;
   }
   function formation(key,name,base,cost,options=[],extra={}) {
-    const f={name,base,cost,options,units:Roster.counted(base),house:true,sourceUrl:url(key),...extra};
+    const f={name,base,cost,options,units:Roster.counted(base),sourceUrl:url(key),...extra};
     f.composition = e=>Roster.counted(partsOf(e)) || I18n.t("Состав не выбран");
     f.reference = (e,r)=>{
       const bag=partsOf(e), profiles=profileSets[key];
@@ -60,7 +60,9 @@ const HouseLists = (() => {
   }
   function army(key,sections,validate) {
     const slug="house-"+key, [title,date]=sources[key], source=HOUSE_SOURCES[key];
-    ARMY_INDEX[slug]={title,date,url:url(key),house:true};
+    // Retain the original slugs so saved rosters and published links still resolve.
+    const stage = key==="relic-detachment" ? "Experimental" : "Developmental";
+    ARMY_INDEX[slug]={title,date,url:url(key),stage};
     registerArmy(slug,{sections,validate});
     registerReferenceResolver(slug,(e,r)=>e.form.reference(e,r),e=>e.form.composition(e));
     REFERENCE_DATA.armies[slug]={strategy:Number(source.initiative.match(/strategy rating of (\d+)/i)[1]),

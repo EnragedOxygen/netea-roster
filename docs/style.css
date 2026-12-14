@@ -10,8 +10,11 @@ a{color:inherit;text-underline-offset:.2em}
 :focus-visible{outline:3px solid #d78345;outline-offset:3px}
 [hidden]{display:none!important}
 .topbar{background:#172125;color:#fafbf8;border-bottom:1px solid #404849}
-.house-label,.category-3{color:#844120;background:#f8eddf;font-weight:650}
-.house-label{display:inline-block;margin:0 16px 8px;padding:2px 8px;border-radius:4px;font-size:.81rem}
+.stage-labels{display:flex;flex-wrap:wrap;gap:6px;margin:0 16px 8px}
+.stage-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.81rem;font-weight:650;line-height:1.35}
+.entry-main .stage-badge,.library-open .stage-badge{padding:1px 5px;font-size:.72rem;vertical-align:middle}
+.library-open .stage-labels{gap:4px;margin:3px 0}
+.library-open .stage-labels .stage-badge{padding-inline:4px;font-size:.6875rem}
 .category-heading{margin:22px 0 0;padding:9px 12px;font-size:1rem;border-radius:4px}
 .category-heading:first-child{margin-top:12px}
 .category-0{color:#174c3e;background:#e0ede6}
