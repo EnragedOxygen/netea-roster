@@ -231,10 +231,11 @@
     const banner = document.querySelector(".banner");
     banner.style.setProperty("--banner-image", 'url("assets/' + bannerFile(raw.army) + '")');
     banner.classList.toggle("faction-art", raw.army !== defaultSlug);
-    $("faction").textContent = group;
+    banner.classList.toggle("long-title", name.length > 26);
+    $("faction").textContent = [group, info.stage].filter(Boolean).join(" · ");
     $("army-name").textContent = name;
     $("army-source").href = info.url;
-    $("edition").textContent = t("Редакция армейского листа · ") + (info.house ? info.date : date(info.date));
+    $("edition").textContent = t("Редакция армейского листа · ") + (info.house || info.stage ? info.date : date(info.date));
     $("section-filter").innerHTML = '<option value="">' + t("Все разделы") + '</option>' + army.sections.map((s, i) =>
       (!s.house || roster.houseRules) ? '<option value="' + i + '">' + esc(s.name) + '</option>' : "").join("");
     $("section-filter").value = sectionFilter;
@@ -320,17 +321,22 @@
   function filterArmies(value) {
     let last = "";
     const html = [];
-    let houseHeading = false;
-    for (const [slug, info] of Object.entries(ARMY_INDEX).sort((a,b) => Number(!!a[1].house) - Number(!!b[1].house) ||
-      (a[1].house ? a[1].title.localeCompare(b[1].title,"en") : 0))) {
-      if (!info.title.toLowerCase().includes(value.trim().toLowerCase())) continue;
-      if (info.house && !houseHeading) {
-        html.push('<h3 class="house-heading">' + t("Хоумрульные армейские листы") + '</h3>');
-        houseHeading = true;
+    const categories = ["NetEA Tournament Pack", "Developmental", "Experimental", t("Хоумрульные армейские листы")];
+    const order = info => info.house ? 3 : info.stage === "Experimental" ? 2 : info.stage === "Developmental" ? 1 : 0;
+    const searchable = text => text.normalize("NFD").toLowerCase().replace(/[\u0300-\u036f'’‘´]/g,"");
+    const query = searchable(value.trim());
+    let active = -1;
+    for (const [slug, info] of Object.entries(ARMY_INDEX).sort((a,b) => order(a[1]) - order(b[1]) ||
+      (order(a[1]) ? a[1].title.localeCompare(b[1].title,"en") : 0))) {
+      const category = order(info);
+      if (!searchable(info.title+" "+categories[category]+" "+(info.aliases || "")).includes(query)) continue;
+      if (active !== category) {
+        html.push('<h3 class="category-heading category-'+category+'">' + esc(categories[category]) + '</h3>');
+        active = category;
         last = "";
       }
       const {group, name} = faction(info);
-      if (group !== last) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
+      if (group !== last && group !== categories[category]) html.push('<h3 class="group-head">' + esc(group) + '</h3>');
       last = group;
       html.push('<button class="army-choice' + (slug === raw.army ? ' current' : '') + '" data-act="choose" data-army="' +
         esc(slug) + '"' + (slug === raw.army ? ' aria-current="true"' : '') + '><span>' + esc(name) +
@@ -342,7 +348,7 @@
     const rows = [...library.values()].sort((a,b) => b.updated - a.updated).map(item => {
       const result = Roster.decode(item);
       return '<div class="library-item"><button class="library-open" data-act="load" data-id="' + esc(item.id) +
-        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + (result.houseRules ? t("Хоумрулс") + ' · ' : '') + esc(ARMY_INDEX[item.army].title) + ' · ' +
+        '"><span><strong>' + esc(rosterName(item)) + '</strong><span class="subtle">' + (result.houseRules ? t("Хоумрулс") + ' · ' : '') + (ARMY_INDEX[item.army].stage ? ARMY_INDEX[item.army].stage+' · ' : '') + esc(ARMY_INDEX[item.army].title) + ' · ' +
         num(result.total) + ' / ' + point(item.budget) + '</span></span>' + armyPreview(item.army) +
         '</button><button class="text-btn danger" data-act="remove-roster" data-id="' +
         esc(item.id) + '">' + t("Удалить") + '</button></div>';
@@ -372,7 +378,8 @@
       mounts.get(opt.group).push(i);
     });
     const rows = opts.map((opt, i) => {
-      if (opt.house && !roster.houseRules) return "";
+      if (opt.hidden || (opt.house && !roster.houseRules)) return "";
+      if (opt.conditional && !e.counts[i] && !Roster.maximum(opt,e,roster)) return "";
       if (opt.mountChoice) {
         const indices = mounts.get(opt.group);
         const selected = indices.filter(j => e.counts[j] > 0);
@@ -512,7 +519,7 @@
         const saved = modal !== "new" && [...library.values()].filter(x => x.army === slug).sort((a,b) => b.updated - a.updated)[0];
         switchTo(saved || Roster.create(slug));
       }
-      if (enableHouse && !roster.houseRules) { raw.houseRules = true; hasEdits = true; renderAll(); }
+      if (enableHouse && !ARMY_INDEX[slug].stage && !roster.houseRules) { raw.houseRules = true; hasEdits = true; renderAll(); }
     }
     if (act === "add") {
       const section = ARMIES.get(raw.army).sections[Number(button.dataset.section)], form = section.forms[Number(button.dataset.form)];

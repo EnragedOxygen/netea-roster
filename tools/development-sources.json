@@ -1,0 +1,281 @@
+[
+  {
+    "id": "blood-angels",
+    "title": "Adeptus Astartes – Blood Angels",
+    "stage": "Developmental",
+    "version": "v3.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=33805",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25819",
+    "document": "PDF"
+  },
+  {
+    "id": "apocrypha-of-skaros",
+    "title": "Adeptus Astartes – Apocrypha of Skaros",
+    "stage": "Developmental",
+    "version": "v1.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=21814",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=26979",
+    "document": "PDF"
+  },
+  {
+    "id": "legiones-astartes",
+    "title": "Adeptus Astartes – Legiones Astartes · 30k",
+    "stage": "Developmental",
+    "version": "v1.0",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=34804",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=27453",
+    "document": "PDF"
+  },
+  {
+    "id": "iron-hands",
+    "title": "Adeptus Astartes – Iron Hands",
+    "stage": "Experimental",
+    "version": "v1.3",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=35046",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=27629",
+    "document": "PDF"
+  },
+  {
+    "id": "black-templars",
+    "title": "Adeptus Astartes – Black Templars",
+    "stage": "Experimental",
+    "version": "v4.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=28100",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=11306",
+    "document": "XLS"
+  },
+  {
+    "id": "prosperine-congregation",
+    "title": "Adeptus Astartes – XVth Legion Astartes · Prosperine Congregation",
+    "stage": "Experimental",
+    "version": "v0.0.2c",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=73&t=35045",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=27627",
+    "document": "PDF"
+  },
+  {
+    "id": "cadian-shock-troops",
+    "title": "Imperial Guard – Cadian Shock Troops",
+    "stage": "Developmental",
+    "version": "v1.56 / 1.55",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=74&t=28954",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=15915",
+    "document": "PDF"
+  },
+  {
+    "id": "catachan-mobile-forces",
+    "title": "Imperial Guard – Mobile Forces of Catachan",
+    "stage": "Developmental",
+    "version": "v0.4.4.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=74&t=34099",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=24167",
+    "document": "PDF"
+  },
+  {
+    "id": "guard-cavalry",
+    "title": "Imperial Guard – Imperial Guard Cavalry Army",
+    "stage": "Experimental",
+    "version": "v1.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=74&t=32993",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=21490",
+    "document": "PDF"
+  },
+  {
+    "id": "ulthwe",
+    "title": "Eldar – Ulthwé Craftworld",
+    "stage": "Developmental",
+    "version": "v4.3",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=24&t=31524",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25891",
+    "document": "PDF"
+  },
+  {
+    "id": "harlequin-grand-masque",
+    "title": "Eldar – Harlequin Grand Masque",
+    "stage": "Developmental",
+    "version": "v4.2.3a",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=24&t=33110",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=22991",
+    "document": "PDF"
+  },
+  {
+    "id": "fir-iolarion",
+    "title": "Eldar – Fir Iolarion Titan Clan",
+    "stage": "Experimental",
+    "version": "v4.2.6",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=24&t=33648",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=22860",
+    "document": "PDF"
+  },
+  {
+    "id": "yme-loc",
+    "title": "Eldar – Yme-Loc Craftworld",
+    "stage": "Experimental",
+    "version": "v4.2.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=24&t=31593",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=18627",
+    "document": "PDF"
+  },
+  {
+    "id": "exodite-maiden-world",
+    "title": "Eldar – Exodite Maiden World",
+    "stage": "Experimental",
+    "version": "v4.31 / 4.3",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=24&t=34348",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25954",
+    "document": "PDF"
+  },
+  {
+    "id": "traitor-titan-legions",
+    "title": "Chaos – Traitor Titan Legions",
+    "stage": "Developmental",
+    "version": "v2.2 / 2.31b",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=82&t=32062",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=23144",
+    "document": "PDF"
+  },
+  {
+    "id": "world-eaters",
+    "title": "Chaos – World Eaters",
+    "stage": "Developmental",
+    "version": "v3.8",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=82&t=28360",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=16795",
+    "document": "PDF"
+  },
+  {
+    "id": "dark-mechanicum",
+    "title": "Chaos – Dark Mechanicum · Forgotten Forgeworlds",
+    "stage": "Developmental",
+    "version": "v1.7",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=82&t=34258",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=26150",
+    "document": "PDF"
+  },
+  {
+    "id": "chaos-feral-titans",
+    "title": "Chaos – Chaos Feral Titan List",
+    "stage": "Experimental",
+    "version": "v1.0",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=82&t=30466",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=15859",
+    "document": "PDF"
+  },
+  {
+    "id": "explorator-fleet",
+    "title": "Adeptus Mechanicus – Explorator Fleet",
+    "stage": "Developmental",
+    "version": "v1.3",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=22&t=33587",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25867",
+    "document": "PDF"
+  },
+  {
+    "id": "mechanicum-taghmata",
+    "title": "Adeptus Mechanicus – Mechanicum Taghmata · 30k",
+    "stage": "Experimental",
+    "version": "v0.0.5b",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=22&t=35015",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=27628",
+    "document": "PDF"
+  },
+  {
+    "id": "gryphonne-iv",
+    "title": "Adeptus Mechanicus – Gryphonne IV Cataphractii Redux",
+    "stage": "Experimental",
+    "version": "v0.2c",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=22&t=33240",
+    "pdf": "https://drive.google.com/file/d/1cFIREBHP1i1-2CIC-lWajaseKQNf6nA9/view",
+    "document": "XLSX"
+  },
+  {
+    "id": "grey-knights",
+    "title": "Imperial Inquisition – Ordo Malleus · Grey Knights",
+    "stage": "Developmental",
+    "version": "v2.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=130&t=33750",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=26460",
+    "document": "PDF"
+  },
+  {
+    "id": "miraculous-intervention",
+    "title": "Imperial Inquisition – Miraculous Intervention",
+    "stage": "Experimental",
+    "version": "v0.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=86&t=32149",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=19364",
+    "document": "PDF"
+  },
+  {
+    "id": "kelshan",
+    "title": "T’au – Ke’lshan Planetary Force",
+    "stage": "Experimental",
+    "version": "v1.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=23&t=34377",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25645",
+    "document": "PDF"
+  },
+  {
+    "id": "xarka",
+    "title": "T’au – Xar’Ka Armoured Strike Force",
+    "stage": "Experimental",
+    "version": "v1.0.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=23&t=31114",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=17091",
+    "document": "PDF"
+  },
+  {
+    "id": "farsight",
+    "title": "T’au – Farsight Enclave Eradication Force",
+    "stage": "Experimental",
+    "version": "v1.02",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=23&t=22521",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=3554",
+    "document": "PDF"
+  },
+  {
+    "id": "kroot-warsphere",
+    "title": "T’au – Kroot Warsphere Assault",
+    "stage": "Experimental",
+    "version": "v0.3",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=86&t=27111",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=9526",
+    "document": "PDF"
+  },
+  {
+    "id": "hive-fleet-keres",
+    "title": "Tyranids – Hive Fleet Keres",
+    "stage": "Experimental",
+    "version": "v1.0",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=21&t=30629",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=16137",
+    "document": "PDF"
+  },
+  {
+    "id": "sautekh",
+    "title": "Necrons – Sautekh Legion · Newcrons",
+    "stage": "Developmental",
+    "version": "v1.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=70&t=28893",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=19757",
+    "document": "PDF"
+  },
+  {
+    "id": "dyrrachium",
+    "title": "Necrons – Dyrrachium III · Necron Tomb World",
+    "stage": "Experimental",
+    "version": "v0.2",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=70&t=23883",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=25100",
+    "document": "PDF"
+  },
+  {
+    "id": "maynarkh",
+    "title": "Necrons – Maynarkh Dynasty",
+    "stage": "Experimental",
+    "version": "v0.1",
+    "url": "https://www.tacticalwargames.net/taccmd/viewtopic.php?f=70&t=32232",
+    "pdf": "https://www.tacticalwargames.net/taccmd/download/file.php?id=19632",
+    "document": "PDF"
+  }
+]

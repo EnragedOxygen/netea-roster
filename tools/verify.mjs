@@ -104,6 +104,42 @@ function build(slug, entries, budget = 3000) {
   return {total:roster.total, problems:Roster.problems(roster), text:Roster.format(raw, roster), memo:RosterReference.collect(roster)};
 }
 
+// Draft lists have their own revisions, pricing and validation independent of house mode.
+for (const [stage, count] of [["Developmental",13],["Experimental",18]]) {
+  const slugs = Object.keys(ARMY_INDEX).filter(slug=>ARMY_INDEX[slug].stage===stage);
+  assert.equal(slugs.length,count);
+  for (const slug of slugs) {
+    const raw=Roster.create(slug);
+    assert.ok(!Roster.decode(raw).houseRules);
+    const source=REFERENCE_DATA.armies[slug];
+    assert.ok(source.rules.length>0);
+    assert.match(source.pdf,/^https:\/\//);
+    assert.ok(Roster.format(raw,Roster.decode(raw)).includes(stage));
+  }
+}
+assert.equal(build("netea-blood-angels",[["Death Company",{"Jump Packs":1}],["Tactical",{"Land Raider":2}]]).total,725);
+assert.ok(build("netea-blood-angels",[["Tactical"]]).problems.some(s=>s.includes("Death Company")));
+assert.equal(build("netea-black-templars",[["Crusaders",{"Emperor's Champion":1}],["Assault"],["Bike"]]).problems.length,0);
+assert.ok(build("netea-black-templars",[["Crusaders"]]).problems.some(s=>s.includes("Emperor's Champion")));
+const warlock=build("netea-fir-iolarion",[["Warlock Titan",{"Psychic Lance":1,"Titan Pulsar":1}]]);
+assert.equal(warlock.total,850);
+assert.equal(warlock.problems.length,0);
+assert.ok(warlock.memo.units.some(p=>p.name==="Psychic Lance"));
+assert.ok(build("netea-fir-iolarion",[["Warlock Titan"]]).problems.some(s=>s.includes("Battle Titan Weapons")));
+const taghmata="netea-mechanicum-taghmata";
+assert.equal(build(taghmata,[["Reaver"]]).total,550);
+assert.equal(build(taghmata,[["Reaver",{"Laser Burner":2}]]).total,550);
+assert.equal(build(taghmata,[["Reaver",{"Laser Burner":2,"Carapace · Laser Burner":1}]]).total,575);
+assert.equal(build(taghmata,[["Reaver",{"Laser Burner":2,"Carapace · Apocalypse Missile Launcher":1}]]).total,575);
+assert.equal(build("netea-gryphonne-iv",[["Reaver"]]).total,550);
+assert.ok(build("netea-traitor-titan-legions",[["Carrion Lord · Chaos Emperor Titan"]]).memo.units[0].abilities.includes("Supreme Commander"));
+assert.equal(build("netea-harlequin-grand-masque",[["Troupe",{"Great Harlequin":1}],["Wraithgate"]]).total,375);
+assert.equal(build("netea-hive-fleet-keres",[["Horde Swarm",{"Tyranid Warrior · Venom Cannon":2}]]).problems.length,0);
+assert.equal(build("netea-kroot-warsphere",[["Kroot Warsphere"],["Kroot Carnivore Kindred"]]).total,375);
+assert.ok(build("netea-farsight",[["Manta Dropship"],["Orca Dropship"]]).problems.length);
+assert.equal(build("netea-sautekh",[["Warrior Phalanx",{Overlord:1}],["Blade Maniple"],["Blade Maniple"],["Blade Maniple"]]).problems.length,0);
+assert.ok(build("netea-dyrrachium",[["Warrior Phalanx"],["Blade Maniple"],["Blade Maniple"],["Blade Maniple"]]).problems.length);
+
 const codex = "space-marine-codex-astartes";
 for (const [qty, price] of [[0,275],[1,350],[2,400],[3,475],[4,525]]) {
   assert.equal(build(codex,[["Tactical",{"Доп. Land Raider":qty}]]).total,price);
@@ -165,6 +201,12 @@ for (const [slug,army] of ARMIES) for (const section of army.sections) for (cons
   const fresh=Roster.decode(raw).entries[0];
   assert.ok(fresh.messages.length,slug+"/"+form.name);
   assert.ok(fresh.form.options.every((o,i)=>!o.equipment || !fresh.counts[i]));
+  // Lists added after manual loadouts never shipped links with implied equipment.
+  if (ARMY_INDEX[slug].stage) {
+    item.choices=[];
+    assert.ok(Roster.decode(raw).entries[0].messages.length,slug+"/"+form.name);
+    continue;
+  }
   // Old compact links omitted the original first-choice loadout.
   item.choices=[];
   assert.equal(Roster.decode(raw).entries[0].messages.length,0,slug+"/"+form.name);

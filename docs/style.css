@@ -10,9 +10,14 @@ a{color:inherit;text-underline-offset:.2em}
 :focus-visible{outline:3px solid #d78345;outline-offset:3px}
 [hidden]{display:none!important}
 .topbar{background:#172125;color:#fafbf8;border-bottom:1px solid #404849}
-.house-label,.house-heading{color:#844120;background:#f8eddf;font-weight:650}
+.house-label,.category-3{color:#844120;background:#f8eddf;font-weight:650}
 .house-label{display:inline-block;margin:0 16px 8px;padding:2px 8px;border-radius:4px;font-size:.81rem}
-.house-heading{margin:18px 0 0;padding:9px 12px;font-size:1rem}
+.category-heading{margin:22px 0 0;padding:9px 12px;font-size:1rem;border-radius:4px}
+.category-heading:first-child{margin-top:12px}
+.category-0{color:#174c3e;background:#e0ede6}
+.category-1{color:#214c69;background:#e2eef4}
+.category-2{color:#58406c;background:#efe9f3}
+.banner.long-title h1{font-size:clamp(2rem,4vw,3.55rem);max-width:23ch;overflow-wrap:anywhere}
 .house-check{display:flex;align-items:center;gap:8px;margin:12px 0;font-weight:600}
 .top-inner,main{width:min(1360px,100%);margin:auto}
 .top-inner{min-height:66px;display:flex;gap:46px;align-items:stretch;padding:0 clamp(16px,3.8vw,60px)}

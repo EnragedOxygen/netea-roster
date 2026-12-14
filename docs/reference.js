@@ -13,7 +13,9 @@ const RosterReference = (() => {
   const {t} = I18n;
   const profilesByArmy = new Map();
   function collect(roster, entries = roster.entries) {
-    const army = REFERENCE_DATA.armies[roster.army];
+    const base = REFERENCE_DATA.armies[roster.army];
+    const strategy = ARMIES.get(roster.army).strategy;
+    const army = typeof strategy === "function" ? {...base,strategy:strategy(roster)} : base;
     if (!profilesByArmy.has(roster.army)) {
       const profiles = army.profiles.map(index => REFERENCE_DATA.profiles[index]);
       profilesByArmy.set(roster.army, new Map(profiles.map(profile => [profile.name.normalize(), profile])));
@@ -97,7 +99,8 @@ const RosterReference = (() => {
       '<p class="ref-empty">' + t("Добавьте формацию, чтобы увидеть её инициативу и профили юнитов.") + '</p>';
     container.innerHTML = '<div class="ref-meta"><span>' + t("Стратегия армии ") + '<b>' + data.army.strategy + '</b></span>' +
       '<a href="' + esc(data.army.pdf) +
-      '" target="_blank" rel="noopener">' + t(ARMY_INDEX[roster.army].house ? "Армейский лист" : "Армейский лист PDF") + '</a></div>' + selections +
+      '" target="_blank" rel="noopener">' + (ARMY_INDEX[roster.army].document ? t("Армейский лист")+" "+ARMY_INDEX[roster.army].document :
+        t(ARMY_INDEX[roster.army].house ? "Армейский лист" : "Армейский лист PDF")) + '</a></div>' + selections +
       details("rules", t("Спецправила листа · ") + data.ruleIds.length, original(data.army.ruleIntro) + rules, "ref-section") +
       (roster.houseRules ? '<div class="ref-meta"><a href="https://drive.google.com/open?id=1OOo5MZ3fwBhy8X9N22kxdJ0fBZHSenmW" target="_blank" rel="noopener">Homerules 1.03 ↗</a><a href="https://drive.google.com/open?id=1icyjQMG_WjaHl8hb8-2fNtJUc8YYChYS" target="_blank" rel="noopener">Mission pack ↗</a></div>' : '');
     // Cross-references in source passages are relative to the official army page.

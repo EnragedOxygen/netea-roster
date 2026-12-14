@@ -180,7 +180,7 @@ const Roster = (() => {
     }
     const warnings = problems(roster);
     if (warnings.length) lines.push(t("Замечания к ростеру"), ...warnings, "");
-    lines.push((info.house ? info.title : "NetEA Tournament Pack") + " · " + info.date, info.url);
+    lines.push((info.stage || (info.house ? info.title : "NetEA Tournament Pack")) + " · " + info.date, info.url);
     const sources = roster.entries.flatMap(e => [e.form.sourceUrl, ...options(e.form).filter((o,i) => e.counts[i]).map(o => o.sourceUrl)]);
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
